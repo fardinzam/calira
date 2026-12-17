@@ -3,6 +3,7 @@ import { getDb } from "./db";
 import {
   hasCompleteWorkflowFields,
   validateWorkflowConfig,
+  readOrderedConfig,
   type FormMetadata,
   type SavedConfig,
 } from "./workflow-config";
@@ -52,7 +53,12 @@ function toWorkflow(row: WorkflowRow): Workflow {
   };
 }
 
-type WorkflowInput = { name: string; formId: string; config?: unknown };
+type WorkflowInput = {
+  name: string;
+  formId: string;
+  config?: unknown;
+  editor?: boolean;
+};
 
 function normalizeInput(input: WorkflowInput) {
   const name = typeof input.name === "string" ? input.name.trim() : "";
@@ -66,6 +72,7 @@ function prepareConfig(
   config: unknown,
   formId: string,
   metadata?: FormMetadata,
+  editor = false,
 ): SavedConfig | Record<string, unknown> | null {
   if (metadata) {
     if (metadata.formId !== formId)
@@ -76,6 +83,8 @@ function prepareConfig(
   if (typeof config !== "object" || Array.isArray(config)) {
     throw new Error("Workflow draft must be an object");
   }
+  if (editor && ("version" in config || "steps" in config))
+    return readOrderedConfig(config, undefined, true);
   if (hasCompleteWorkflowFields(config)) {
     throw new Error("Form metadata is required to save a complete workflow");
   }
@@ -88,7 +97,7 @@ export async function saveWorkflow(
   metadata?: FormMetadata,
 ): Promise<Workflow> {
   const { name, formId } = normalizeInput(input);
-  const config = prepareConfig(input.config, formId, metadata);
+  const config = prepareConfig(input.config, formId, metadata, input.editor);
 
   const client = await db.connect();
   try {
@@ -132,6 +141,8 @@ export async function updateWorkflow(
     );
     const current = existing.rows[0];
     if (!current) throw new Error("Workflow not found");
+    if (current.enabled && input.editor)
+      throw new Error("Pause the workflow before editing");
     if (current.enabled && current.form_id !== formId) {
       throw new Error("Disable the workflow before changing its Form ID");
     }
@@ -147,7 +158,7 @@ export async function updateWorkflow(
     const prepared =
       input.config === undefined && !metadata
         ? config
-        : prepareConfig(config, formId, metadata);
+        : prepareConfig(config, formId, metadata, input.editor);
     await client.query(
       "UPDATE workflow SET name = $2, form_id = $3, config_json = $4::jsonb, updated_at = now() WHERE id = $1",
       [id, name, formId, prepared === null ? null : JSON.stringify(prepared)],

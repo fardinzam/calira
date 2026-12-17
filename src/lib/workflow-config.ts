@@ -195,12 +195,13 @@ export type OrderedWorkflowConfig = { version: 2; steps: WorkflowStep[] };
 export function readOrderedConfig(
   value: unknown,
   form?: FormMetadata,
+  draft = false,
 ): OrderedWorkflowConfig {
   const input = record(value);
   if (
     input.version !== 2 ||
     !Array.isArray(input.steps) ||
-    !input.steps.length ||
+    (!draft && !input.steps.length) ||
     Object.keys(input).some((k) => k !== "version" && k !== "steps")
   )
     throw new Error("Expected an ordered workflow with actions");
@@ -217,6 +218,7 @@ export function readOrderedConfig(
       throw new Error("Missing or incompatible Form question");
   }
   function template(text: string) {
+    if (draft) return text;
     const rest = text.replace(/\{\{([^{}]+)\}\}/g, (_, id: string) => {
       question(id);
       return "";
@@ -230,7 +232,12 @@ export function readOrderedConfig(
     const step = record(item);
     if (steps.some((s) => s.name === step.name))
       throw new Error("Each step can be used once");
-    const field = (key: string) => requiredString(step[key], key);
+    const field = (key: string) => {
+      if (!draft) return requiredString(step[key], key);
+      const value = step[key] ?? "";
+      if (typeof value !== "string") throw new Error("Invalid draft field");
+      return value;
+    };
     let parsed: WorkflowStep;
     switch (step.name) {
       case "filter": {
@@ -243,9 +250,9 @@ export function readOrderedConfig(
       case "gmail": {
         const to = template(field("to"));
         const subject = template(field("subject"));
-        if (!/^\{\{[^{}]+\}\}$/.test(to) && !bareEmail(to))
+        if (!draft && !/^\{\{[^{}]+\}\}$/.test(to) && !bareEmail(to))
           throw new Error("Gmail recipient must be one address or question");
-        if (/[\r\n]/.test(subject))
+        if (!draft && /[\r\n]/.test(subject))
           throw new Error("Gmail subject must be one line");
         parsed = { name: "gmail", to, subject, body: template(field("body")) };
         break;
@@ -277,7 +284,7 @@ export function readOrderedConfig(
       throw new Error("Unsupported step field");
     steps.push(parsed);
   }
-  if (!steps.some((s) => s.name !== "filter"))
+  if (!draft && !steps.some((s) => s.name !== "filter"))
     throw new Error("An action is required");
   return { version: 2, steps };
 }

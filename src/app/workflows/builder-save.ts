@@ -26,10 +26,16 @@ export async function saveBuilderWorkflow(
   if (input.saveAs === "complete" && !complete) {
     throw new Error("Complete all required fields before saving");
   }
-  const metadata = complete
-    ? await readMetadata(input.formId.trim())
-    : undefined;
+  const ordered =
+    input.config &&
+    typeof input.config === "object" &&
+    "version" in input.config;
+  const metadata =
+    complete && (input.saveAs === "complete" || !ordered)
+      ? await readMetadata(input.formId.trim())
+      : undefined;
   const values = {
+    editor: true,
     name: input.name,
     formId: input.formId,
     config: input.config,

@@ -8,8 +8,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Pool } from "pg";
 import { google, forms_v1 } from "googleapis";
 import { insertRunIfAbsent } from "../src/lib/runs";
-import { saveWorkflow } from "../src/lib/workflows";
-import { config, metadataFor, questions } from "./workflow-fixtures";
+import {
+  getWorkflow,
+  setWorkflowEnabled,
+  saveWorkflow,
+} from "../src/lib/workflows";
+import { config, gmailStep, metadataFor, questions } from "./workflow-fixtures";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error("Missing TEST_DATABASE_URL");
@@ -659,5 +663,40 @@ test("enable rejects a Form whose current choices no longer match the saved conf
     );
   } finally {
     await db.query("DELETE FROM workflow WHERE id = $1", [saved.id]);
+  }
+});
+
+test("ordered drafts round-trip without Google and only paused workflows can be edited", async () => {
+  const { saveBuilderWorkflow } = await builderSave;
+  const input = {
+    name: "Demo",
+    formId: "demo",
+    saveAs: "draft" as const,
+    config: { version: 2, steps: [gmailStep] },
+  };
+  const offline = async (): Promise<never> => {
+    throw Error("Unexpected Google read");
+  };
+  const { id } = await saveBuilderWorkflow(input, db, offline);
+  try {
+    const partial = { version: 2, steps: [{ ...gmailStep, body: "" }] };
+    await saveBuilderWorkflow({ ...input, id, config: partial }, db, offline);
+    assert.deepEqual((await getWorkflow(id, db))?.config, partial);
+    await assert.rejects(
+      saveBuilderWorkflow(
+        { ...input, id, config: { version: 2, steps: [gmailStep, gmailStep] } },
+        db,
+        offline,
+      ),
+      /once/,
+    );
+    await saveBuilderWorkflow({ ...input, id }, db, offline);
+    await setWorkflowEnabled(id, true, new Date(), db, metadataFor("demo"));
+    await assert.rejects(
+      saveBuilderWorkflow({ ...input, id, config: partial }, db, offline),
+      /Pause/,
+    );
+  } finally {
+    await db.query("DELETE FROM workflow WHERE id=$1", [id]);
   }
 });
