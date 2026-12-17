@@ -38,6 +38,7 @@ async function withSchema(body: (db: Pool) => Promise<void>) {
       "003_run_execution",
       "004_recovery",
       "005_gmail_uncertainty",
+      "006_ordered_steps",
     ]) {
       await db.query(await readFile(`db/${file}.sql`, "utf8"));
     }

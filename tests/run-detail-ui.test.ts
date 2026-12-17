@@ -67,6 +67,7 @@ before(async () => {
     "003_run_execution",
     "004_recovery",
     "005_gmail_uncertainty",
+    "006_ordered_steps",
   ]) {
     await db.query(await readFile(`db/${migration}.sql`, "utf8"));
   }
@@ -118,8 +119,8 @@ async function step(
   await db.query(
     `INSERT INTO step_run (run_id, step_name, state, attempt_count, started_at,
                            finished_at, result_summary, external_id, error_code, error_message,
-                           next_attempt_at, uncertain_send_seen)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+                           next_attempt_at, uncertain_send_seen, position)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
     [
       runId,
       name,
@@ -137,6 +138,7 @@ async function step(
       fields.errorMessage ?? null,
       fields.nextAttemptAt ?? null,
       fields.uncertainSendSeen ?? false,
+      { filter: 1, calendar: 2, gmail: 3 }[name],
     ],
   );
 }

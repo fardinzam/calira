@@ -45,6 +45,7 @@ async function main() {
       "003_run_execution",
       "004_recovery",
       "005_gmail_uncertainty",
+      "006_ordered_steps",
     ]) {
       if (versions.has(version)) continue;
       const path = `db/${version}.sql`;

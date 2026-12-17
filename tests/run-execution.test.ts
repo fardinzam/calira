@@ -47,6 +47,7 @@ async function withSchema(body: (db: Pool) => Promise<void>) {
       "003_run_execution",
       "004_recovery",
       "005_gmail_uncertainty",
+      "006_ordered_steps",
     ]) {
       await db.query(await readFile(`db/${file}.sql`, "utf8"));
     }
@@ -451,7 +452,7 @@ test("queued snapshot detail synthesizes pending steps and legacy detail has non
     const queued = await fixtureRun(db);
     const legacy = await fixtureRun(db, { snapshot: false });
     await db.query(
-      "INSERT INTO step_run (run_id, step_name) VALUES ($1, 'filter')",
+      "INSERT INTO step_run (run_id, step_name, position) VALUES ($1, 'filter', 1)",
       [legacy.runId],
     );
     const detail = await getRunDetail(queued.runId, db);
@@ -477,10 +478,10 @@ test("detail exposes due time and safe retry eligibility from persisted states",
       runId,
     ]);
     await db.query(
-      `INSERT INTO step_run (run_id, step_name, state, external_id, next_attempt_at)
-       VALUES ($1, 'filter', 'succeeded', NULL, NULL),
-              ($1, 'calendar', 'succeeded', 'reserved-event-id', NULL),
-              ($1, 'gmail', 'failed', NULL, $2)`,
+      `INSERT INTO step_run (run_id, step_name, state, external_id, next_attempt_at, position)
+       VALUES ($1, 'filter', 'succeeded', NULL, NULL, 1),
+              ($1, 'calendar', 'succeeded', 'reserved-event-id', NULL, 2),
+              ($1, 'gmail', 'failed', NULL, $2, 3)`,
       [runId, due],
     );
     let detail = await getRunDetail(runId, db);

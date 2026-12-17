@@ -47,6 +47,7 @@ test("migrates an empty schema and reruns without replaying migrations", async (
         "003_run_execution",
         "004_recovery",
         "005_gmail_uncertainty",
+        "006_ordered_steps",
       ],
     );
     const columns = await db.query<{ column_name: string }>(
@@ -81,7 +82,7 @@ test("migrates an empty schema and reruns without replaying migrations", async (
     }
     await migrate(url);
     const second = await db.query("SELECT version FROM schema_migration");
-    assert.equal(second.rowCount, 5);
+    assert.equal(second.rowCount, 6);
   });
 });
 
@@ -144,19 +145,19 @@ test("upgrades populated Milestone 02 runs without changing snapshot, answers, o
       "SELECT id FROM run WHERE response_id = 'new'",
     );
     await db.query(
-      "INSERT INTO step_run (run_id, step_name) VALUES ($1, 'filter')",
+      "INSERT INTO step_run (run_id, step_name, position) VALUES ($1, 'filter', 1)",
       [run.rows[0].id],
     );
     await assert.rejects(
       db.query(
-        "INSERT INTO step_run (run_id, step_name) VALUES ($1, 'filter')",
+        "INSERT INTO step_run (run_id, step_name, position) VALUES ($1, 'filter', 1)",
         [run.rows[0].id],
       ),
       /step_run_pkey/,
     );
     await assert.rejects(
       db.query(
-        "INSERT INTO step_run (run_id, step_name) VALUES ($1, 'other')",
+        "INSERT INTO step_run (run_id, step_name, position) VALUES ($1, 'other', 2)",
         [run.rows[0].id],
       ),
       /step_run_step_name_check/,
@@ -170,7 +171,7 @@ test("upgrades populated Milestone 02 runs without changing snapshot, answers, o
     await migrate(url);
     assert.equal(
       (await db.query("SELECT version FROM schema_migration")).rowCount,
-      5,
+      6,
     );
   });
 });
@@ -229,6 +230,30 @@ test("upgrades populated Milestone 03 runs without changing history or cursor", 
     );
     assert.deepEqual(after.rows, before.rows);
     assert.deepEqual(afterSteps.rows, beforeSteps.rows);
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT step_name, position FROM step_run WHERE run_id=$1 ORDER BY position",
+          [partial.id],
+        )
+      ).rows,
+      [
+        { step_name: "filter", position: 1 },
+        { step_name: "calendar", position: 2 },
+        { step_name: "gmail", position: 3 },
+      ],
+    );
+    await assert.rejects(
+      db.query(
+        "INSERT INTO step_run (run_id,step_name,position) VALUES ($1,'sheets',3)",
+        [partial.id],
+      ),
+      /step_run_run_id_position_key/,
+    );
+    await db.query(
+      "INSERT INTO step_run (run_id,step_name,position) VALUES ($1,'sheets',4)",
+      [partial.id],
+    );
     const uncertainHistory = await db.query<{ uncertain_send_seen: boolean }>(
       "SELECT uncertain_send_seen FROM step_run WHERE run_id = $1 AND step_name = 'gmail'",
       [partial.id],
@@ -275,7 +300,7 @@ test("upgrades populated Milestone 03 runs without changing history or cursor", 
     await migrate(url);
     assert.equal(
       (await db.query("SELECT version FROM schema_migration")).rowCount,
-      5,
+      6,
     );
   });
 });

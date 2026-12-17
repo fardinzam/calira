@@ -167,8 +167,8 @@ export async function claimNextRun(
       "claim",
     );
     await client.query(
-      `INSERT INTO step_run (run_id, step_name)
-       SELECT $1, names.step_name FROM unnest(ARRAY['filter', 'calendar', 'gmail']) AS names(step_name)
+      `INSERT INTO step_run (run_id, step_name, position)
+       SELECT $1, names.step_name, names.position FROM unnest(ARRAY['filter', 'calendar', 'gmail']) WITH ORDINALITY AS names(step_name, position)
        WHERE NOT EXISTS (SELECT 1 FROM step_run WHERE run_id = $1)`,
       [row.id],
     );
