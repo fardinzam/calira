@@ -12,7 +12,7 @@ export type BuilderInput = {
   name: string;
   formId: string;
   config: unknown;
-  saveAs: "draft" | "complete";
+  saveAs: "draft" | "complete" | "publish";
 };
 
 export async function saveBuilderWorkflow(
@@ -31,11 +31,13 @@ export async function saveBuilderWorkflow(
     typeof input.config === "object" &&
     "version" in input.config;
   const metadata =
-    complete && (input.saveAs === "complete" || !ordered)
+    input.saveAs === "publish" ||
+    (complete && (input.saveAs === "complete" || !ordered))
       ? await readMetadata(input.formId.trim())
       : undefined;
   const values = {
     editor: true,
+    publish: input.saveAs === "publish",
     name: input.name,
     formId: input.formId,
     config: input.config,

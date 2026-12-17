@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { getDb } from "./db";
 import {
   hasCompleteWorkflowFields,
@@ -58,6 +58,7 @@ type WorkflowInput = {
   formId: string;
   config?: unknown;
   editor?: boolean;
+  publish?: boolean;
 };
 
 function normalizeInput(input: WorkflowInput) {
@@ -91,12 +92,28 @@ function prepareConfig(
   return config as Record<string, unknown>;
 }
 
+// Called inside the save transaction, after validation and the workflow lock.
+async function startPolling(client: PoolClient, id: string) {
+  const now = new Date();
+  await client.query(
+    "UPDATE workflow SET enabled=true, enabled_at=$2 WHERE id=$1",
+    [id, now],
+  );
+  const result = await client.query(
+    "UPDATE form_poll_state SET cursor_at=$2 WHERE workflow_id=$1",
+    [id, now],
+  );
+  if (!result.rowCount) throw new Error("Missing workflow polling state");
+}
+
 export async function saveWorkflow(
   input: WorkflowInput,
   db: Pool = getDb(),
   metadata?: FormMetadata,
 ): Promise<Workflow> {
   const { name, formId } = normalizeInput(input);
+  if (input.publish && (!metadata || input.config === undefined))
+    throw new Error("Form metadata and configuration are required to publish");
   const config = prepareConfig(input.config, formId, metadata, input.editor);
 
   const client = await db.connect();
@@ -111,6 +128,7 @@ export async function saveWorkflow(
       "INSERT INTO form_poll_state (workflow_id) VALUES ($1)",
       [id],
     );
+    if (input.publish) await startPolling(client, id);
     const result = await client.query<WorkflowRow>(
       `${selectWorkflows} WHERE w.id = $1`,
       [id],
@@ -132,6 +150,8 @@ export async function updateWorkflow(
   metadata?: FormMetadata,
 ): Promise<Workflow> {
   const { name, formId } = normalizeInput(input);
+  if (input.publish && (!metadata || input.config === undefined))
+    throw new Error("Form metadata and configuration are required to publish");
   const client = await db.connect();
   try {
     await client.query("BEGIN");
@@ -141,7 +161,7 @@ export async function updateWorkflow(
     );
     const current = existing.rows[0];
     if (!current) throw new Error("Workflow not found");
-    if (current.enabled && input.editor)
+    if (current.enabled && (input.editor || input.publish))
       throw new Error("Pause the workflow before editing");
     if (current.enabled && current.form_id !== formId) {
       throw new Error("Disable the workflow before changing its Form ID");
@@ -163,6 +183,7 @@ export async function updateWorkflow(
       "UPDATE workflow SET name = $2, form_id = $3, config_json = $4::jsonb, updated_at = now() WHERE id = $1",
       [id, name, formId, prepared === null ? null : JSON.stringify(prepared)],
     );
+    if (input.publish) await startPolling(client, id);
     const result = await client.query<WorkflowRow>(
       `${selectWorkflows} WHERE w.id = $1`,
       [id],

@@ -700,3 +700,42 @@ test("ordered drafts round-trip without Google and only paused workflows can be 
     await db.query("DELETE FROM workflow WHERE id=$1", [id]);
   }
 });
+
+test("publish validates fresh questions and atomically starts polling", async () => {
+  const { saveBuilderWorkflow } = await builderSave;
+  const input = {
+    name: "Published",
+    formId: "demo",
+    config: { version: 2, steps: [gmailStep] },
+    saveAs: "publish" as const,
+  };
+  const read = async () => metadataFor("demo");
+  const saved = await saveBuilderWorkflow(input, db, read);
+  try {
+    assert.equal(saved.enabled, true);
+    assert.ok(saved.enabledAt);
+    assert.deepEqual(saved.cursorAt, saved.enabledAt);
+    await setWorkflowEnabled(saved.id, false, new Date(), db);
+    const edit = { ...input, id: saved.id, name: "Edited" };
+    await assert.rejects(
+      saveBuilderWorkflow(edit, db, async () => ({
+        formId: "demo",
+        questions: [],
+      })),
+      /incompatible/,
+    );
+    const paused = await getWorkflow(saved.id, db);
+    assert.equal(paused?.name, input.name);
+    assert.equal(paused?.enabled, false);
+    const updated = await saveBuilderWorkflow(edit, db, read);
+    assert.ok(
+      updated.enabled &&
+        updated.enabledAt &&
+        updated.enabledAt > saved.enabledAt,
+    );
+    assert.deepEqual(updated.cursorAt, updated.enabledAt);
+    await assert.rejects(saveBuilderWorkflow(edit, db, read), /Pause/);
+  } finally {
+    await db.query("DELETE FROM workflow WHERE id=$1", [saved.id]);
+  }
+});

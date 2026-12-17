@@ -3,7 +3,10 @@
 import { redirect } from "next/navigation";
 import { getWorkflow, saveWorkflow, setWorkflowEnabled } from "@/lib/workflows";
 import { getFormQuestions } from "@/lib/google/form-metadata";
-import { hasCompleteWorkflowFields } from "@/lib/workflow-config";
+import {
+  hasCompleteWorkflowFields,
+  readOrderedConfig,
+} from "@/lib/workflow-config";
 import { saveBuilderWorkflow } from "./builder-save";
 
 export type SubmittedBuilderInput = {
@@ -31,7 +34,7 @@ function stringValue(value: unknown): string {
 function safeBuilderError(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
   if (
-    /^(Workflow name is required|Form ID is required|Complete all required fields|Form metadata does not match|.* question does not match|.* question is required|Select a different question|Request type question needs|Calendar ID is required|Provider time zone must|Filter must|Gmail subject is required|Gmail body is required|Gmail subject must|Unknown message placeholder|Invalid message placeholder|Disable the workflow before|Form metadata is required|Workflow not found|Cannot read Form questions|Could not load Form questions|Google authorization expired)/.test(
+    /^(Pause the workflow|Missing or incompatible Form question|An action is required|Expected an ordered workflow|Invalid placeholder|Gmail recipient|Workflow name is required|Form ID is required|Complete all required fields|Form metadata does not match|.* question does not match|.* question is required|Select a different question|Request type question needs|Calendar ID is required|Provider time zone must|Filter must|Gmail subject is required|Gmail body is required|Gmail subject must|Unknown message placeholder|Invalid message placeholder|Disable the workflow before|Form metadata is required|Workflow not found|Cannot read Form questions|Could not load Form questions|Google authorization expired)/.test(
       message,
     )
   ) {
@@ -51,6 +54,39 @@ export async function loadBuilderForm(formId: string) {
           ? "Could not load Form questions; check Form ID and owner access"
           : message,
     };
+  }
+}
+
+export async function saveCanvas(input: {
+  id?: string;
+  name: string;
+  formId: string;
+  config: unknown;
+  saveAs: "draft" | "publish";
+}) {
+  try {
+    if (input?.saveAs !== "draft" && input?.saveAs !== "publish")
+      return { error: "Choose Save draft or Publish" };
+    const config = readOrderedConfig(input.config, undefined, true);
+    const saved = await saveBuilderWorkflow({
+      id: stringValue(input.id) || undefined,
+      name: stringValue(input.name),
+      formId: stringValue(input.formId),
+      config,
+      saveAs: input.saveAs,
+    });
+    return { id: saved.id, enabled: saved.enabled };
+  } catch (error) {
+    return { error: safeBuilderError(error) };
+  }
+}
+
+export async function pauseCanvas(id: string) {
+  try {
+    await setWorkflowEnabled(id, false, new Date());
+    return { paused: true };
+  } catch {
+    return { error: "Could not pause the workflow. Please try again." };
   }
 }
 
