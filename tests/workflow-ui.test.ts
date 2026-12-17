@@ -435,6 +435,8 @@ test("new canvas starts with a single Forms trigger", async () => {
   assert.match(html.split("<dialog")[0], /New response/);
   assert.match(html, /name="formId"/);
   assert.match(html, /Load questions/);
+  assert.match(html, /Save draft/);
+  assert.doesNotMatch(html, /Preview only|Preview publish|Test run/);
   assert.doesNotMatch(html, /Change trigger/);
   assert.doesNotMatch(html, /Notion|Stripe|Google Sheets|Slack/);
   assert.match(html, /Create event/);
@@ -470,25 +472,15 @@ test("edit page shows the saved mapping after a database read", async () => {
 });
 
 test("metadata and save actions return safe errors for blank setup", async () => {
-  const { loadBuilderForm, saveBuilder } = await actions;
+  const { loadBuilderForm, saveCanvas } = await actions;
   assert.deepEqual(await loadBuilderForm(""), { error: "Form ID is required" });
-  const result = await saveBuilder({
+  const result = await saveCanvas({
     name: " ",
     formId: "form-1",
     saveAs: "draft",
-    calendarId: "",
-    questions: {
-      name: "",
-      email: "",
-      requestType: "",
-      requestedDate: "",
-      requestedTime: "",
-      notes: "",
-    },
-    subject: "",
-    body: "",
+    config: { version: 2, steps: [] },
   });
-  assert.deepEqual(result, { error: "Workflow name is required" });
+  assert.equal(result.error, "Workflow name is required");
 });
 
 test("home presents workflow composition without the workspace panel", async () => {

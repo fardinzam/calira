@@ -14,7 +14,6 @@ import {
   GearSix,
   NotePencil,
   Pulse,
-  Play,
   MagnifyingGlass,
   Plus,
   Trash,
@@ -31,7 +30,7 @@ import {
   compatibleQuestion,
   bareEmail,
 } from "@/lib/workflow-config";
-import { toggleWorkflow, loadBuilderForm } from "./actions";
+import { saveCanvas, pauseCanvas, loadBuilderForm } from "./actions";
 type EditableWorkflow = {
   id: string;
   name: string;
@@ -238,9 +237,14 @@ export default function WorkflowBuilder({
   const [stepNotes, setStepNotes] = useState<Record<string, string>>({});
   const [notedStepIds, setNotedStepIds] = useState<string[]>([]);
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
-  const [publishStage, setPublishStage] = useState<
-    "confirm" | "success" | null
-  >(null);
+  const [enabled, setEnabled] = useState(workflow?.enabled ?? false);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(editor);
+  const [error, setError] = useState(initialError ?? "");
+  const [notice, setNotice] = useState("");
+  const [showErrors, setShowErrors] = useState(false);
+  const locked = enabled || busy;
+
   const [showStatus, setShowStatus] = useState(true);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const publishDialogRef = useRef<HTMLDialogElement>(null);
@@ -285,7 +289,7 @@ export default function WorkflowBuilder({
       cancelled = true;
     };
   }, [request]);
-  function fieldError(step: Step, key: string) {
+  function fieldError(step: Step, key: string, available = questions) {
     const value = step.values[key]?.trim() ?? "";
     if (!value) return key === "description" ? "" : "This field is required.";
     if (key.endsWith("Id") && key !== "calendarId") {
@@ -295,15 +299,16 @@ export default function WorkflowBuilder({
           : key === "timeQuestionId"
             ? "time"
             : undefined;
-      return questions.some(
+      return available.some(
         (q) => q.id === value && compatibleQuestion(q, type),
       )
         ? ""
         : "Choose a compatible Form question.";
     }
+    if (key === "subject" && /[\r\n]/.test(value)) return "Use a single line.";
     if (key === "equals" || key === "calendarId") return "";
     const rest = value.replace(/\{\{([^{}]+)\}\}/g, (token, id) =>
-      questions.some((q) => q.id === id) ? "" : token,
+      available.some((q) => q.id === id) ? "" : token,
     );
     if (rest.includes("{{") || rest.includes("}}"))
       return "Replace the missing or invalid Form answer.";
@@ -333,21 +338,128 @@ export default function WorkflowBuilder({
     if (!modalOpen && dialog.open) dialog.close();
   }, [modalOpen]);
 
-  useEffect(() => {
-    const dialog = publishDialogRef.current;
-    if (!dialog) return;
-    if (publishStage && !dialog.open) dialog.showModal();
-    if (!publishStage && dialog.open) dialog.close();
-  }, [publishStage]);
+  function checkInputs(publish: boolean, available = questions) {
+    setShowErrors(publish);
+    setNotice("");
+    if (!name.trim()) {
+      setError("Enter a workflow name.");
+      setSelectedId(null);
+      document.getElementById("workflow-name")?.focus();
+      return false;
+    }
+    if (!formId || (publish && !available.length)) {
+      setSelectedId("forms");
+      setError(
+        formId ? "Load questions before publishing." : "Enter a Form ID.",
+      );
+      return false;
+    }
+    if (publish) {
+      if (steps.length <= firstAction) {
+        setSelectedId(null);
+        setError("Add Gmail or Calendar before publishing.");
+        return false;
+      }
+      for (const step of steps.slice(1)) {
+        const field = operationFor(step).fields.find((f) =>
+          fieldError(step, f.key, available),
+        );
+        if (field) {
+          setSelectedId(step.id);
+          setError(
+            operationFor(step).name +
+              " · " +
+              field.label +
+              " — " +
+              fieldError(step, field.key, available),
+          );
+          return false;
+        }
+      }
+    }
+    setError("");
+    return true;
+  }
+
+  async function save(saveAs: "draft" | "publish") {
+    if (locked || !checkInputs(saveAs === "publish")) return;
+    let navigating = false;
+    setBusy(true);
+    try {
+      const config = {
+        version: 2,
+        steps: steps
+          .slice(1)
+          .map((step) => ({ name: step.operationKey, ...step.values })),
+      };
+      const result = await saveCanvas({
+        id: workflow?.id,
+        name,
+        formId,
+        saveAs,
+        config,
+      });
+      if (!result.id) {
+        if (result.metadata) {
+          setMetadata(result.metadata);
+          if (
+            !checkInputs(
+              true,
+              result.metadata.questions.filter((q) => q.type !== "unsupported"),
+            )
+          )
+            return;
+        }
+        setError(result.error ?? "Could not save this workflow.");
+        return;
+      }
+      if (!workflow) {
+        window.location.replace("/workflows/" + result.id);
+        navigating = true;
+        return;
+      }
+      setEnabled(result.enabled);
+      setSaved(editor);
+      setNotice(result.enabled ? "Workflow published" : "Draft saved");
+      setShowErrors(false);
+      setSelectedId(null);
+    } catch {
+      setError("Could not confirm the save. Check your connection.");
+    } finally {
+      if (!navigating) setBusy(false);
+    }
+  }
+  async function pause() {
+    if (!workflow || busy) return;
+    setBusy(true);
+    setNotice("");
+    setError("");
+    try {
+      const result = await pauseCanvas(workflow.id);
+      if (result.error) setError(result.error);
+      else {
+        setEnabled(false);
+        setNotice("Paused. Edit and publish to resume.");
+      }
+    } catch {
+      setError("Could not confirm the pause. Refresh to check.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function commit(label: string, next: EditorState) {
-    if (workflow?.enabled) return;
+    if (locked) return;
+    setError("");
+    setNotice("");
     setPast((current) => [...current.slice(-49), { state: editor, label }]);
     setEditor(next);
     setFuture([]);
   }
 
   function undo() {
+    setNotice("");
+    setError("");
     const entry = past.at(-1);
     if (!entry) return;
     setPast(past.slice(0, -1));
@@ -357,6 +469,8 @@ export default function WorkflowBuilder({
   }
 
   function redo() {
+    setNotice("");
+    setError("");
     const [entry, ...remaining] = future;
     if (!entry) return;
     setPast([...past, { state: editor, label: entry.label }]);
@@ -424,7 +538,7 @@ export default function WorkflowBuilder({
   }
 
   function reset() {
-    commit("Reset changes", initialEditor(workflow));
+    commit("Reset changes", saved);
     setSelectedId(null);
     setRailPanel(null);
   }
@@ -467,6 +581,7 @@ export default function WorkflowBuilder({
             </label>
             <input
               id="workflow-name"
+              disabled={locked}
               name="name"
               value={name}
               onChange={(event) =>
@@ -482,12 +597,18 @@ export default function WorkflowBuilder({
         </div>
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <span className="mr-1 rounded-md border border-[#d8dfbd] bg-[#e9edda] px-2 py-1.5 text-xs font-medium text-[#4c5420]">
-            {workflow?.enabled ? "Published" : "Draft"}
+            {enabled
+              ? "Published"
+              : saved !== editor
+                ? "Unsaved changes"
+                : workflow
+                  ? "Saved draft"
+                  : "Draft"}
           </span>
           <button
             type="button"
             onClick={undo}
-            disabled={past.length === 0}
+            disabled={locked || past.length === 0}
             title="Undo"
             aria-label="Undo"
             className={`flex size-9 items-center justify-center rounded-md border border-[#e8e2da] hover:bg-[#f3f0ea] disabled:opacity-40 ${focus}`}
@@ -497,7 +618,7 @@ export default function WorkflowBuilder({
           <button
             type="button"
             onClick={redo}
-            disabled={future.length === 0}
+            disabled={locked || future.length === 0}
             title="Redo"
             aria-label="Redo"
             className={`flex size-9 items-center justify-center rounded-md border border-[#e8e2da] hover:bg-[#f3f0ea] disabled:opacity-40 ${focus}`}
@@ -505,36 +626,55 @@ export default function WorkflowBuilder({
             <ArrowClockwise size={18} />
           </button>
           <span className="mx-1 hidden h-6 w-px bg-[#e8e2da] sm:block" />
-          <button
-            type="button"
-            disabled
-            title="Test runs need a connected workflow"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#e8e2da] px-3 py-2 text-xs font-medium opacity-45 sm:text-sm"
-          >
-            <Play size={16} aria-hidden="true" />
-            Test run
-          </button>
-          <button
-            type="button"
-            onClick={() => setPublishStage("confirm")}
-            className={`inline-flex items-center gap-1.5 rounded-md bg-[#626A2A] px-3 py-2 text-xs font-medium text-white hover:bg-[#4c5420] sm:text-sm ${focus}`}
-          >
-            <UploadSimple size={16} aria-hidden="true" />
-            Publish
-          </button>
+          {enabled ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={pause}
+              className={`rounded-md border border-[#d9d2c8] px-4 py-2 text-sm ${focus}`}
+            >
+              Pause
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => save("draft")}
+                className={`rounded-md border border-[#d9d2c8] px-3 py-2 text-sm hover:bg-[#f3f0ea] ${focus}`}
+              >
+                Save draft
+              </button>
+              <button
+                type="button"
+                disabled={busy || loading}
+                onClick={() => {
+                  if (checkInputs(true)) publishDialogRef.current?.showModal();
+                }}
+                className={`inline-flex items-center gap-2 rounded-md bg-[#626A2A] px-4 py-2 text-sm text-white hover:bg-[#4c5420] disabled:opacity-50 ${focus}`}
+              >
+                <UploadSimple size={16} />
+                Publish
+              </button>
+            </>
+          )}
         </div>
       </header>
-
-      {initialError && <p role="alert">{initialError}</p>}
-      {workflow?.enabled && (
-        <form
-          action={toggleWorkflow}
-          className="flex items-center justify-center gap-4 p-3 text-sm"
+      {error && (
+        <p
+          role="alert"
+          className="bg-[#fbf3ed] px-5 py-2 text-sm text-[#79401f]"
         >
-          <input type="hidden" name="id" value={workflow.id} />
-          <input type="hidden" name="enabled" value="false" />
-          Pause before editing. <button className="underline">Pause</button>
-        </form>
+          {error}
+        </p>
+      )}
+      {(busy || notice) && (
+        <p
+          role="status"
+          className="bg-[#e9edda] px-5 py-2 text-sm text-[#4c5420]"
+        >
+          {busy ? "Saving…" : notice}
+        </p>
       )}
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <nav
@@ -622,7 +762,7 @@ export default function WorkflowBuilder({
               {railPanel === "notes" && (
                 <>
                   <p className="text-sm leading-6 text-[#625b65]">
-                    Keep notes about this workflow while you work.
+                    Notes are temporary and clear when you leave this page.
                   </p>
                   <label
                     htmlFor="workflow-notes"
@@ -786,8 +926,8 @@ export default function WorkflowBuilder({
                     })}
                   </ol>
                   <p className="mt-5 text-xs leading-5 text-[#817781]">
-                    This checks preview inputs only; it does not connect to
-                    apps.
+                    Publishing checks your mappings against the latest Form
+                    questions.
                   </p>
                 </>
               )}
@@ -807,6 +947,7 @@ export default function WorkflowBuilder({
                   </label>
                   <button
                     type="button"
+                    disabled={locked}
                     onClick={reset}
                     className={`mt-7 rounded-md border border-[#d9d2c8] px-3 py-2 text-sm font-medium hover:bg-[#f3f0ea] ${focus}`}
                   >
@@ -853,7 +994,7 @@ export default function WorkflowBuilder({
                 >
                   <button
                     type="button"
-                    draggable={index >= firstAction && !workflow?.enabled}
+                    draggable={index >= firstAction && !locked}
                     onDragStart={(event) =>
                       event.dataTransfer.setData("text/plain", step.id)
                     }
@@ -902,7 +1043,7 @@ export default function WorkflowBuilder({
                   </button>
                   <div className="flex flex-col items-center">
                     <span className="h-5 w-px bg-[#aeb985]" />
-                    {choices(index + 1).length > 0 && !workflow?.enabled && (
+                    {choices(index + 1).length > 0 && !locked && (
                       <button
                         type="button"
                         onClick={(event) => {
@@ -927,7 +1068,9 @@ export default function WorkflowBuilder({
               );
             })}
             <p className="mt-6 text-center text-xs text-[#817781]">
-              Preview only. Saving and running are not connected.
+              {enabled
+                ? "Pause to edit this workflow."
+                : "Select a step to edit its settings."}
             </p>
           </div>
         </section>
@@ -935,7 +1078,7 @@ export default function WorkflowBuilder({
         {selectedStep && selectedOperation && (
           <aside
             aria-label="Step settings"
-            className="fixed inset-0 z-20 flex flex-col border-l border-[#e8e2da] bg-[#fffdf9] xl:static xl:w-[340px] xl:shrink-0"
+            className="fixed inset-0 z-20 flex flex-col xl:max-h-[calc(100svh-80px)] border-l border-[#e8e2da] bg-[#fffdf9] xl:static xl:w-[340px] xl:shrink-0"
           >
             <div className="flex items-center justify-between border-b border-[#e8e2da] px-5 py-5">
               <div>
@@ -976,7 +1119,7 @@ export default function WorkflowBuilder({
                     id="formId"
                     name="formId"
                     value={steps[0].values.formId}
-                    disabled={loading || workflow?.enabled}
+                    disabled={loading || locked}
                     placeholder="Paste the Google Form ID"
                     onChange={(event) => {
                       setField("formId", event.target.value);
@@ -1050,7 +1193,7 @@ export default function WorkflowBuilder({
                         id,
                         value,
                         placeholder,
-                        disabled: workflow?.enabled,
+                        disabled: locked,
                         className: `mt-2 w-full rounded-md border border-[#d9d2c8] bg-white px-3 py-2.5 text-sm ${focus}`,
                         onChange: (
                           event: React.ChangeEvent<
@@ -1091,7 +1234,7 @@ export default function WorkflowBuilder({
                           ) : (
                             <input {...props} />
                           )}
-                          {error && value && !loading && (
+                          {error && (value || showErrors) && !loading && (
                             <p className="mt-1 text-xs text-[#9e481f]">
                               {error}
                             </p>
@@ -1102,7 +1245,7 @@ export default function WorkflowBuilder({
                             questions.length > 0 && (
                               <select
                                 aria-label={"Insert data into " + label}
-                                disabled={workflow?.enabled}
+                                disabled={locked}
                                 value=""
                                 className={`mt-2 w-full rounded-md bg-[#f3f0ea] p-2 text-xs ${focus}`}
                                 onChange={(event) => {
@@ -1148,7 +1291,7 @@ export default function WorkflowBuilder({
                   Load Form questions and complete the required inputs.
                 </p>
               )}
-              {selectedIndex > 0 && (
+              {selectedIndex > 0 && !locked && (
                 <div className="mt-8 border-t border-[#e8e2da] pt-5">
                   <p className="mb-3 text-xs text-[#817781]">
                     Arrange this step
@@ -1188,8 +1331,9 @@ export default function WorkflowBuilder({
               )}
             </div>
             <p className="border-t border-[#e8e2da] px-5 py-4 text-xs leading-5 text-[#817781]">
-              Preview inputs only. This workflow is not saved or connected to
-              apps.
+              {enabled
+                ? "Pause to edit this workflow."
+                : "Save a draft to keep your changes."}
             </p>
           </aside>
         )}
@@ -1284,135 +1428,37 @@ export default function WorkflowBuilder({
 
       <dialog
         ref={publishDialogRef}
-        onClose={() => setPublishStage(null)}
-        onClick={(event) => {
-          if (event.target === publishDialogRef.current) setPublishStage(null);
-        }}
         aria-labelledby="publish-heading"
-        className="m-auto w-[min(520px,calc(100vw-24px))] rounded-lg border border-[#e8e2da] bg-[#fffdf9] p-0 text-[#211b22] shadow-xl backdrop:bg-[#211b22]/55"
+        className="m-auto w-[min(460px,calc(100vw-24px))] rounded-xl border border-[#e8e2da] bg-[#fffdf9] p-6 text-[#211b22] shadow-xl backdrop:bg-[#211b22]/55"
       >
-        {publishStage === "confirm" && (
-          <>
-            <div className="px-6 pt-6 pb-5 sm:px-7">
-              <div className="flex items-start justify-between gap-3">
-                <h2
-                  id="publish-heading"
-                  className="text-xl font-medium tracking-[-0.03em]"
-                >
-                  Publish workflow
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setPublishStage(null)}
-                  aria-label="Close publish dialog"
-                  className={`rounded-md p-1.5 hover:bg-[#f3f0ea] ${focus}`}
-                >
-                  <X size={19} />
-                </button>
-              </div>
-              <p className="mt-4 text-sm leading-6 text-[#625b65]">
-                Give this workflow a clear name before publishing. You can edit
-                it here.
-              </p>
-              <div className="mt-5 rounded-md border border-[#e8e2da] bg-[#f3f0ea] p-3">
-                <label
-                  htmlFor="publish-name"
-                  className="block text-xs font-medium"
-                >
-                  Workflow name
-                </label>
-                <input
-                  id="publish-name"
-                  value={name}
-                  onChange={(event) =>
-                    commit("Renamed workflow", {
-                      ...editor,
-                      name: event.target.value,
-                    })
-                  }
-                  className={`mt-2 w-full rounded-md border border-[#d9d2c8] bg-white px-3 py-2.5 text-sm ${focus}`}
-                />
-              </div>
-              {readyCount !== steps.length && (
-                <p role="alert" className="mt-4 text-sm text-[#9e481f]">
-                  Complete all step inputs before previewing publication.
-                </p>
-              )}
-              <p className="mt-4 text-xs leading-5 text-[#817781]">
-                This is a frontend preview. Nothing will be saved, published, or
-                run.
-              </p>
-            </div>
-            <div className="flex justify-end gap-2 border-t border-[#e8e2da] bg-[#f3f0ea] px-6 py-4 sm:px-7">
-              <button
-                type="button"
-                onClick={() => setPublishStage(null)}
-                className={`rounded-md border border-[#d9d2c8] bg-white px-4 py-2 text-sm font-medium hover:bg-[#fffdf9] ${focus}`}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!name.trim() || readyCount !== steps.length}
-                onClick={() => setPublishStage("success")}
-                className={`rounded-md bg-[#626A2A] px-4 py-2 text-sm font-medium text-white hover:bg-[#4c5420] disabled:opacity-40 ${focus}`}
-              >
-                Preview publish
-              </button>
-            </div>
-          </>
-        )}
-        {publishStage === "success" && (
-          <>
-            <div className="px-6 pt-6 pb-8 sm:px-7">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <CheckCircle
-                    size={25}
-                    weight="fill"
-                    className="text-[#626A2A]"
-                    aria-hidden="true"
-                  />
-                  <h2
-                    id="publish-heading"
-                    className="text-xl font-medium tracking-[-0.03em]"
-                  >
-                    Your workflow is ready
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPublishStage(null)}
-                  aria-label="Close publish preview"
-                  className={`rounded-md p-1.5 hover:bg-[#f3f0ea] ${focus}`}
-                >
-                  <X size={19} />
-                </button>
-              </div>
-              <p className="mt-5 text-sm font-medium">{name}</p>
-              <div className="mt-5 rounded-md bg-[#f3f0ea] px-5 py-6 text-center text-sm leading-6">
-                This workflow would start when{" "}
-                <strong>
-                  {operationFor(steps[0]).app}: {operationFor(steps[0]).name}
-                </strong>{" "}
-                occurs.
-              </div>
-              <p className="mt-5 text-sm leading-6 text-[#625b65]">
-                Publication is shown for layout review only. This workflow is
-                not saved or turned on.
-              </p>
-            </div>
-            <div className="flex justify-end border-t border-[#e8e2da] bg-[#f3f0ea] px-6 py-4 sm:px-7">
-              <Link
-                href="/home"
-                onClick={() => setPublishStage(null)}
-                className={`rounded-md bg-[#626A2A] px-4 py-2 text-sm font-medium text-white hover:bg-[#4c5420] ${focus}`}
-              >
-                Go to workspace
-              </Link>
-            </div>
-          </>
-        )}
+        <h2 id="publish-heading" className="text-xl font-medium">
+          Publish workflow?
+        </h2>
+        <p className="mt-3 break-words text-sm">{name}</p>
+        <p className="mt-2 text-sm text-[#625b65]">
+          New Form responses will trigger this workflow while the worker is
+          running. Any previously queued runs will resume with their original
+          settings.
+        </p>
+        <div className="mt-6 flex justify-end gap-3 text-sm">
+          <button
+            type="button"
+            className="px-3"
+            onClick={() => publishDialogRef.current?.close()}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="rounded-md bg-[#626A2A] px-4 py-2 text-white"
+            onClick={() => {
+              publishDialogRef.current?.close();
+              void save("publish");
+            }}
+          >
+            Confirm publish
+          </button>
+        </div>
       </dialog>
     </main>
   );

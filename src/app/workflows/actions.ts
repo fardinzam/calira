@@ -6,26 +6,9 @@ import { getFormQuestions } from "@/lib/google/form-metadata";
 import {
   hasCompleteWorkflowFields,
   readOrderedConfig,
+  type FormMetadata,
 } from "@/lib/workflow-config";
 import { saveBuilderWorkflow } from "./builder-save";
-
-export type SubmittedBuilderInput = {
-  id?: string;
-  name: string;
-  formId: string;
-  saveAs: "draft" | "complete";
-  calendarId: string;
-  questions: {
-    name: string;
-    email: string;
-    requestType: string;
-    requestedDate: string;
-    requestedTime: string;
-    notes: string;
-  };
-  subject: string;
-  body: string;
-};
 
 function stringValue(value: unknown): string {
   return typeof value === "string" ? value : "";
@@ -64,20 +47,28 @@ export async function saveCanvas(input: {
   config: unknown;
   saveAs: "draft" | "publish";
 }) {
+  let metadata: FormMetadata | undefined;
   try {
     if (input?.saveAs !== "draft" && input?.saveAs !== "publish")
       return { error: "Choose Save draft or Publish" };
     const config = readOrderedConfig(input.config, undefined, true);
-    const saved = await saveBuilderWorkflow({
-      id: stringValue(input.id) || undefined,
-      name: stringValue(input.name),
-      formId: stringValue(input.formId),
-      config,
-      saveAs: input.saveAs,
-    });
+    const saved = await saveBuilderWorkflow(
+      {
+        id: stringValue(input.id) || undefined,
+        name: stringValue(input.name),
+        formId: stringValue(input.formId),
+        config,
+        saveAs: input.saveAs,
+      },
+      undefined,
+      async (id) => {
+        metadata = await getFormQuestions(id);
+        return metadata;
+      },
+    );
     return { id: saved.id, enabled: saved.enabled };
   } catch (error) {
-    return { error: safeBuilderError(error) };
+    return { error: safeBuilderError(error), metadata };
   }
 }
 
@@ -88,42 +79,6 @@ export async function pauseCanvas(id: string) {
   } catch {
     return { error: "Could not pause the workflow. Please try again." };
   }
-}
-
-export async function saveBuilder(input: SubmittedBuilderInput) {
-  if (!input || (input.saveAs !== "draft" && input.saveAs !== "complete")) {
-    return { error: "Choose Save draft or Save complete workflow" };
-  }
-  let savedId: string;
-  try {
-    const saved = await saveBuilderWorkflow({
-      id: stringValue(input.id) || undefined,
-      name: stringValue(input.name),
-      formId: stringValue(input.formId),
-      saveAs: input.saveAs,
-      config: {
-        calendarId: stringValue(input.calendarId),
-        timeZone: "America/Los_Angeles",
-        questions: {
-          name: stringValue(input.questions?.name),
-          email: stringValue(input.questions?.email),
-          requestType: stringValue(input.questions?.requestType),
-          requestedDate: stringValue(input.questions?.requestedDate),
-          requestedTime: stringValue(input.questions?.requestedTime),
-          notes: stringValue(input.questions?.notes),
-        },
-        filter: { equals: "Consultation" },
-        gmail: {
-          subject: stringValue(input.subject),
-          body: stringValue(input.body),
-        },
-      },
-    });
-    savedId = saved.id;
-  } catch (error) {
-    return { error: safeBuilderError(error) };
-  }
-  redirect(`/workflows/${savedId}?saved=${input.saveAs}`);
 }
 
 export async function createWorkflow(formData: FormData): Promise<void> {
