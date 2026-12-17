@@ -537,16 +537,28 @@ export default function WorkflowBuilder({
     setSelectedId(step.id);
   }
 
-  const dragStart = useRef<{ x: number; y: number } | null>(null);
+  const dragStart = useRef<{
+    x: number;
+    y: number;
+    scale: number;
+    slots: { index: number; offset: number }[];
+  } | null>(null);
   const dragged = useRef(false);
-  const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [drag, setDrag] = useState<{
+    index: number;
+    offset: number;
+    target: number;
+  } | null>(null);
 
-  function destinationAt(event: React.PointerEvent<HTMLButtonElement>) {
-    // Hit test in screen coordinates so transformed cards need no scale correction.
-    const target = document
-      .elementFromPoint(event.clientX, event.clientY)
-      ?.closest<HTMLElement>("[data-move-index]");
-    return target ? Number(target.dataset.moveIndex) : null;
+  function destinationAt(clientY: number) {
+    const start = dragStart.current;
+    if (!start) return null;
+    const distance = clientY - start.y;
+    return start.slots.reduce((closest, slot) =>
+      Math.abs(slot.offset - distance) < Math.abs(closest.offset - distance)
+        ? slot
+        : closest,
+    ).index;
   }
 
   function moveStep(id: string, destination: number) {
@@ -1044,7 +1056,22 @@ export default function WorkflowBuilder({
                       if (!event.isPrimary || event.button !== 0) return;
                       dragged.current = false;
                       if (index < firstAction || locked) return;
+                      const card = event.currentTarget;
+                      const bounds = card.getBoundingClientRect();
+                      // Measure the action slots before the card starts moving.
+                      const slots = Array.from(
+                        card
+                          .closest("section")!
+                          .querySelectorAll<HTMLElement>("[data-move-index]"),
+                        (action) => ({
+                          index: Number(action.dataset.moveIndex),
+                          offset:
+                            action.getBoundingClientRect().top - bounds.top,
+                        }),
+                      );
                       dragStart.current = {
+                        slots,
+                        scale: bounds.width / card.offsetWidth,
                         x: event.clientX,
                         y: event.clientY,
                       };
@@ -1066,27 +1093,35 @@ export default function WorkflowBuilder({
                       )
                         return;
                       dragged.current = true;
-                      const target = destinationAt(event);
-                      setDropIndex(target === index ? null : target);
+                      setDrag({
+                        index,
+                        offset: (event.clientY - start.y) / start.scale,
+                        target: destinationAt(event.clientY) ?? index,
+                      });
                     }}
                     onPointerUp={(event) => {
                       if (!event.isPrimary || !dragStart.current) return;
+                      const target = destinationAt(event.clientY);
                       dragStart.current = null;
-                      setDropIndex(null);
-                      const target = destinationAt(event);
+                      setDrag(null);
                       if (dragged.current && target !== null && !locked)
                         moveStep(step.id, target);
                     }}
                     onLostPointerCapture={() => {
                       dragStart.current = null;
-                      setDropIndex(null);
+                      setDrag(null);
                     }}
                     onClick={(event) => {
                       if (event.detail > 0 && dragged.current) return;
                       setSelectedId(step.id);
                     }}
                     aria-pressed={selected}
-                    className={`${dropIndex === index ? "outline-2 outline-offset-4 outline-[#626A2A]" : ""} flex w-full items-center gap-4 rounded-lg border bg-[#fffdf9] p-4 text-left shadow-[0_2px_10px_rgb(33_27_34_/_5%)] sm:p-5 ${selected ? "border-[#626A2A] ring-2 ring-[#d8dfbd]" : "border-[#d9d2c8] hover:border-[#aeb985]"} ${focus}`}
+                    style={
+                      drag?.index === index
+                        ? { translate: `0 ${drag.offset}px` }
+                        : undefined
+                    }
+                    className={`${drag?.index === index ? "relative z-10 opacity-80 shadow-lg" : drag?.target === index ? "outline-2 outline-offset-4 outline-[#626A2A]" : ""} flex w-full items-center gap-4 rounded-lg border bg-[#fffdf9] p-4 text-left shadow-[0_2px_10px_rgb(33_27_34_/_5%)] sm:p-5 ${selected ? "border-[#626A2A] ring-2 ring-[#d8dfbd]" : "border-[#d9d2c8] hover:border-[#aeb985]"} ${focus}`}
                   >
                     <span className="text-[#a39a9b]">
                       {index >= firstAction && !locked ? (
@@ -1603,7 +1638,7 @@ function CanvasViewport({ children }: { children: React.ReactNode }) {
             overscrollBehavior: "contain",
           }}
           contentStyle={{ width: "100%" }}
-          wrapperClass="cursor-grab active:cursor-grabbing select-none [&_button]:cursor-pointer [&_button[data-move-index]]:cursor-grab [&_button[data-move-index]]:active:cursor-grabbing"
+          wrapperClass="cursor-grab active:cursor-grabbing select-none [&_button]:cursor-pointer [&_button[data-move-index]]:cursor-grab [&_button[data-move-index]]:touch-none [&_button[data-move-index]]:active:cursor-grabbing"
         >
           {children}
         </TransformComponent>
