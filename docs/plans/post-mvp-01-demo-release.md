@@ -1,6 +1,6 @@
 # Calira demo release implementation plan
 
-**Status** — Tasks 01 and 02A verified locally on December 16, 2026. Tasks 02B through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
+**Status** — Verified through 02B on December 16, 2026. Tasks 02C through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
 
 **Goal** — By Thursday night, December 17, 2026, the owner can sign in, build a workflow from scratch, publish it, submit a Google Form and inspect the real results. Rehearse Friday morning before the December 18 afternoon demo.
 
@@ -107,9 +107,9 @@ Work through the milestones in order. For each behavior change, add the failing 
 
 #### 02B · Verify form ingestion and workflow execution
 
-- [ ] Inspect enabled workflows and queued, running or retrying runs. Use an isolated demo database if unrelated work could execute. A single worker cycle can process **all** eligible runs.
-- [ ] Confirm which calendar, inbox and spreadsheet the owner authorizes for live checks and rehearsal. Use only those destinations throughout. Enable the original consultation workflow, submit one matching and one nonmatching response after enabling and run `npm run worker:once` twice.
-- [ ] Verify one event, one received message and one filtered run with zero action attempts.
+- [x] Verified that the active database had no enabled workflows or executable runs. Copied the validated consultation configuration into a separate local workflow and enabled only that copy. Left the archived workflow disabled.
+- [x] Submitted two fresh Google Form responses after enabling. Verified exactly one match, the owner's primary calendar and the owner's inbox as recipient before running `npm run worker:once`. The owner authorized these two destinations for this test. Sheets was outside this check.
+- [x] Verified one successful run with one attempt per step. Read back the event by its saved ID and checked the title, notes and one-hour time slot. Matched the saved Gmail message ID to the received inbox message. The other run was filtered out with zero Calendar or Gmail attempts.
 
 #### 02C · Verify duplicate prevention and recovery
 
