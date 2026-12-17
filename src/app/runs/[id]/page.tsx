@@ -82,8 +82,7 @@ export default async function RunDetailPage({
       )}
       {retryResult === "queued" &&
         run.state === "queued" &&
-        calendar?.state === "succeeded" &&
-        calendar.externalId &&
+        gmail?.manualRetry &&
         gmail?.state === "pending" && (
           <p role="status" className="mt-4 text-sm text-green-800">
             Gmail step queued. The worker will process it when the workflow is
@@ -92,10 +91,8 @@ export default async function RunDetailPage({
         )}
       {retryResult === "queued" &&
         run.state === "running" &&
-        calendar?.state === "succeeded" &&
-        calendar.externalId &&
-        gmail?.state === "running" &&
-        gmail.attemptCount >= 2 && (
+        gmail?.manualRetry &&
+        gmail.state === "running" && (
           <p role="status" className="mt-4 text-sm text-green-800">
             Gmail step running.
           </p>
@@ -108,8 +105,10 @@ export default async function RunDetailPage({
       )}
       {calendar?.state === "failed" && (
         <p className="mt-4 text-sm text-gray-700">
-          Calendar failed. No Gmail acknowledgement was sent; check the Calendar
-          step error.
+          Calendar failed.{" "}
+          {gmail?.state === "succeeded"
+            ? "Gmail already sent the message."
+            : "Check the Calendar step error."}
         </p>
       )}
       {calendar?.state === "uncertain" && (
@@ -196,18 +195,17 @@ export default async function RunDetailPage({
       )}
       {run.gmailRetry !== "none" && gmail && (
         <section className="mt-8 rounded border border-gray-300 p-4 text-sm">
-          <h2 className="text-lg font-semibold">Gmail-only retry</h2>
+          <h2 className="text-lg font-semibold">Retry Gmail</h2>
           {run.gmailRetry === "uncertain" ? (
             <p className="mt-2">
               Send outcome uncertain: the previous message may have been sent.
-              Retrying Gmail could send a duplicate email. The Calendar event
-              will not be repeated.
+              Retrying Gmail could send a duplicate email.
             </p>
           ) : (
-            <p className="mt-2">
-              Gmail step failed. This retries Gmail only; the Calendar event
-              stays in place.
-            </p>
+            <p className="mt-2">Gmail step failed.</p>
+          )}
+          {calendar?.state === "skipped" && (
+            <p>Calendar will run after Gmail succeeds.</p>
           )}
           <form action={retryGmailAction.bind(null, run.id)} className="mt-4">
             {run.gmailRetry === "uncertain" && (
@@ -229,7 +227,9 @@ export default async function RunDetailPage({
             >
               {run.gmailRetry === "uncertain"
                 ? "Retry Gmail, possibly sending a duplicate"
-                : "Retry Gmail only"}
+                : calendar?.state === "skipped"
+                  ? "Retry Gmail and continue"
+                  : "Retry Gmail only"}
             </button>
           </form>
         </section>

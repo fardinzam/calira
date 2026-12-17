@@ -296,6 +296,7 @@ test("a definite Gmail failure retains the event and offers Gmail-only retry", a
 
 test("an uncertain Gmail send requires an unchecked duplicate-risk acknowledgment", async () => {
   const id = await fixtureRun("partially_failed");
+  await step(id, "filter", "succeeded");
   await step(id, "calendar", "succeeded", { externalId: "retained-event" });
   await step(id, "gmail", "uncertain", {
     errorCode: "gmail_outcome_unknown",
@@ -313,6 +314,7 @@ test("an uncertain Gmail send requires an unchecked duplicate-risk acknowledgmen
 
 test("earlier uncertainty still requires warning after a later definite failure", async () => {
   const id = await fixtureRun("partially_failed");
+  await step(id, "filter", "succeeded");
   await step(id, "calendar", "succeeded", { externalId: "retained-event" });
   await step(id, "gmail", "failed", { uncertainSendSeen: true });
   assert.match(await detailHtml(id), /duplicate email/);
@@ -366,6 +368,10 @@ test("retry result shows queued and running states and safe rejection", async ()
     externalId: "retained-event",
   });
   await step(retryId, "gmail", "pending");
+  await db.query(
+    "UPDATE step_run SET retry_mode='manual' WHERE run_id=$1 AND step_name='gmail'",
+    [retryId],
+  );
   const queued = await detailHtml(retryId, "queued");
   assert.match(queued, /Gmail step queued/);
 
@@ -374,6 +380,10 @@ test("retry result shows queued and running states and safe rejection", async ()
     externalId: "retained-event",
   });
   await step(runningId, "gmail", "running", { attemptCount: 2 });
+  await db.query(
+    "UPDATE step_run SET retry_mode='manual' WHERE run_id=$1 AND step_name='gmail'",
+    [runningId],
+  );
   const running = await detailHtml(runningId, "queued");
   assert.match(running, /Gmail step running/);
 
@@ -404,6 +414,7 @@ test("retry result shows queued and running states and safe rejection", async ()
 
 test("Gmail retry action requires acknowledgment and rejects repeated posts", async () => {
   const id = await fixtureRun("partially_failed");
+  await step(id, "filter", "succeeded");
   await step(id, "calendar", "succeeded", { externalId: "retained-event" });
   await step(id, "gmail", "uncertain", { uncertainSendSeen: true });
   const { retryGmailAction } = await import("../src/app/runs/[id]/actions");
@@ -452,6 +463,7 @@ test("Gmail retry action requires acknowledgment and rejects repeated posts", as
 
 test("a definite Gmail rejection can be queued without an acknowledgment", async () => {
   const id = await fixtureRun("partially_failed");
+  await step(id, "filter", "succeeded");
   await step(id, "calendar", "succeeded", { externalId: "retained-event" });
   await step(id, "gmail", "failed");
   const { retryGmailAction } = await import("../src/app/runs/[id]/actions");
@@ -484,4 +496,22 @@ test("a running Calendar step labels its reserved ID as planned", async () => {
   assert.match(html, /Running/);
   assert.match(html, /Planned ID:[\s\S]*reserved-event/);
   assert.doesNotMatch(html, /Event ID:[\s\S]*reserved-event/);
+});
+
+test("Gmail-first retry explains when Calendar will run", async () => {
+  const { gmailStep, calendarStep } = await import("./workflow-fixtures");
+  const id = await fixtureRun("failed");
+  await db.query("UPDATE run SET config_snapshot=$2 WHERE id=$1", [
+    id,
+    {
+      formId: "form-1",
+      config: { version: 2, steps: [gmailStep, calendarStep] },
+    },
+  ]);
+  await step(id, "gmail", "failed");
+  await db.query("UPDATE step_run SET position=1 WHERE run_id=$1", [id]);
+  await step(id, "calendar", "skipped");
+  const html = await detailHtml(id);
+  assert.match(html, /Calendar will run after Gmail succeeds/);
+  assert.doesNotMatch(html, /Gmail only|Gmail-only|event retained/);
 });

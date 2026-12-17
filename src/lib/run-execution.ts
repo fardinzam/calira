@@ -72,6 +72,7 @@ export type RunDetail = {
     name: "filter" | "calendar" | "gmail";
     state:
       "pending" | "running" | "succeeded" | "skipped" | "failed" | "uncertain";
+    manualRetry: boolean;
     attemptCount: number;
     nextAttemptAt: Date | null;
     startedAt: Date | null;
@@ -689,38 +690,20 @@ export async function requestGmailRetry(
 ): Promise<"queued" | "not_allowed" | "warning_required"> {
   return transaction(db, async (client) => {
     const run = await client.query(
-      `SELECT id FROM run WHERE id = $1 AND state = 'partially_failed'
+      `SELECT id FROM run WHERE id = $1 AND state IN ('failed','partially_failed')
        AND config_snapshot IS NOT NULL FOR UPDATE`,
       [runId],
     );
     if (!run.rows[0]) return "not_allowed";
-    const steps = await client.query<{
-      step_name: string;
-      state: string;
-      external_id: string | null;
-      uncertain_send_seen: boolean;
-    }>(
-      `SELECT step_name, state, external_id, uncertain_send_seen FROM step_run
-       WHERE run_id = $1 AND step_name IN ('calendar', 'gmail')
-       ORDER BY step_name FOR UPDATE`,
+    const detail = await getRunDetail(runId, client);
+    if (!detail || detail.gmailRetry === "none") return "not_allowed";
+    if (detail.gmailRetry === "uncertain" && acknowledgeDuplicateRisk !== true)
+      return "warning_required";
+    await client.query(
+      `UPDATE step_run SET state='pending',finished_at=NULL
+      WHERE run_id=$1 AND state='skipped' AND attempt_count=0`,
       [runId],
     );
-    const calendar = steps.rows.find((step) => step.step_name === "calendar");
-    const gmail = steps.rows.find((step) => step.step_name === "gmail");
-    if (
-      calendar?.state !== "succeeded" ||
-      !calendar.external_id ||
-      (gmail?.state !== "failed" && gmail?.state !== "uncertain") ||
-      gmail.external_id !== null
-    ) {
-      return "not_allowed";
-    }
-    if (
-      (gmail.state === "uncertain" || gmail.uncertain_send_seen) &&
-      acknowledgeDuplicateRisk !== true
-    ) {
-      return "warning_required";
-    }
     requireUpdated(
       (
         await client.query(
@@ -738,7 +721,7 @@ export async function requestGmailRetry(
         await client.query(
           `UPDATE run SET state = 'queued', finished_at = NULL,
            error_code = NULL, error_message = NULL
-           WHERE id = $1 AND state = 'partially_failed'`,
+           WHERE id = $1 AND state IN ('failed','partially_failed')`,
           [runId],
         )
       ).rowCount,
@@ -810,12 +793,13 @@ type DetailRow = {
   external_id: string | null;
   step_error_code: string | null;
   step_error_message: string | null;
+  retry_mode: string | null;
   uncertain_send_seen: boolean | null;
 };
 
 export async function getRunDetail(
   runId: string,
-  db: Pool = getDb(),
+  db: Pool | PoolClient = getDb(),
 ): Promise<RunDetail | null> {
   const result = await db.query<DetailRow>(
     `SELECT r.id, r.response_id, r.last_submitted_time, r.state AS run_state,
@@ -826,7 +810,7 @@ export async function getRunDetail(
             s.started_at AS step_started_at, s.finished_at AS step_finished_at,
             s.result_summary, s.external_id,
             s.error_code AS step_error_code, s.error_message AS step_error_message,
-            s.uncertain_send_seen
+            s.retry_mode,s.uncertain_send_seen
      FROM run r JOIN workflow w ON w.id = r.workflow_id
      LEFT JOIN step_run s ON s.run_id = r.id
      WHERE r.id = $1
@@ -842,6 +826,7 @@ export async function getRunDetail(
         .map((row) => ({
           name: row.step_name!,
           state: row.step_state!,
+          manualRetry: row.retry_mode === "manual",
           attemptCount: row.attempt_count!,
           nextAttemptAt: row.next_attempt_at,
           startedAt: row.step_started_at,
@@ -858,6 +843,7 @@ export async function getRunDetail(
       ...stepNames(first.config_snapshot).map((name) => ({
         name,
         state: "pending" as const,
+        manualRetry: false,
         attemptCount: 0,
         nextAttemptAt: null,
         startedAt: null,
@@ -868,20 +854,43 @@ export async function getRunDetail(
       })),
     );
   }
-  const calendar = steps.find((step) => step.name === "calendar");
-  const gmail = steps.find((step) => step.name === "gmail");
-  const gmailRetry =
-    !first.detection_only &&
-    first.run_state === "partially_failed" &&
-    calendar?.state === "succeeded" &&
-    calendar.externalId &&
-    gmail?.externalId === null &&
-    (gmail?.state === "failed" || gmail?.state === "uncertain")
-      ? result.rows.find((row) => row.step_name === "gmail")
-          ?.uncertain_send_seen || gmail.state === "uncertain"
-        ? "uncertain"
-        : "definite"
-      : "none";
+  const gmailIndex = steps.findIndex((step) => step.name === "gmail");
+  const gmail = steps[gmailIndex];
+  let gmailRetry: RunDetail["gmailRetry"] = "none";
+  if (
+    gmail &&
+    (gmail.state === "failed" || gmail.state === "uncertain") &&
+    gmail.externalId === null
+  ) {
+    const expected = stepNames(first.config_snapshot);
+    const before = steps.slice(0, gmailIndex);
+    const after = steps.slice(gmailIndex + 1);
+    const expectedState = before.some((step) => step.name !== "filter")
+      ? "partially_failed"
+      : "failed";
+    if (
+      first.run_state === expectedState &&
+      expected.length === steps.length &&
+      expected.every((name, index) => name === steps[index].name) &&
+      before.every(
+        (step) =>
+          step.state === "succeeded" &&
+          (step.name === "filter" || step.externalId),
+      ) &&
+      after.every(
+        (step) =>
+          step.state === "skipped" &&
+          step.attemptCount === 0 &&
+          step.externalId === null,
+      )
+    ) {
+      gmailRetry =
+        gmail.state === "uncertain" ||
+        result.rows[gmailIndex].uncertain_send_seen
+          ? "uncertain"
+          : "definite";
+    }
+  }
   return {
     id: first.id,
     responseId: first.response_id,

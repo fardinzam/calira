@@ -5,6 +5,7 @@ import { after, test } from "node:test";
 import { Pool } from "pg";
 import {
   claimNextRun,
+  requestGmailRetry,
   markFilterMatched,
   startCalendar,
   finishCalendarSucceeded,
@@ -1139,5 +1140,49 @@ test("a malformed ordered snapshot fails without calling Google", async () => {
       db,
     );
     assert.equal((await getRunDetail(runId, db))?.state, "failed");
+  });
+});
+
+test("a Gmail-first crash requires acknowledgment and resumes later steps once", async () => {
+  await withSchema(async (db) => {
+    for (const steps of [[gmailStep], [gmailStep, calendarStep]]) {
+      const { runId } = await queued(db, { steps });
+      await claimNextRun(db);
+      await startGmail(runId, db);
+      const calls: string[] = [];
+      const run = () =>
+        executePendingRuns(
+          {
+            lookupEvent: unexpectedLookup,
+            async insertEvent({ eventId }) {
+              calls.push("calendar");
+              return { ok: true, value: { eventId } };
+            },
+          },
+          {
+            async sendMessage() {
+              calls.push("gmail");
+              return { ok: true, value: { messageId: "sent" } };
+            },
+          },
+          db,
+          () => "owner@example.com",
+        );
+      await run();
+      assert.deepEqual(calls, []);
+      assert.equal((await getRunDetail(runId, db))?.state, "failed");
+      assert.equal(
+        await requestGmailRetry(runId, false, db),
+        "warning_required",
+      );
+      assert.equal(await requestGmailRetry(runId, true, db), "queued");
+      await run();
+      await run();
+      assert.deepEqual(
+        calls,
+        steps.map((step) => step.name),
+      );
+      assert.equal((await getRunDetail(runId, db))?.state, "succeeded");
+    }
   });
 });
