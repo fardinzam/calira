@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Run } from "@/lib/runs";
+import type { Run, RunSummary } from "@/lib/runs";
 
 const timeFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -12,6 +12,17 @@ const timeFormat = new Intl.DateTimeFormat("en-US", {
 });
 export function RunTime({ date }: { date: Date }) {
   return <time dateTime={date.toISOString()}>{timeFormat.format(date)}</time>;
+}
+
+export function stateLabel(state: string) {
+  const words = state.replaceAll("_", " ");
+  return words[0].toUpperCase() + words.slice(1);
+}
+
+export function runOutcome(run: RunSummary | Run) {
+  if ("detectionOnly" in run && run.detectionOnly) return "Detection history";
+  if ("uncertain" in run && run.uncertain) return "Uncertain outcome";
+  return stateLabel(run.state);
 }
 
 export default function RunList({ runs }: { runs: Run[] }) {

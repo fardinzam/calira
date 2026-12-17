@@ -3,7 +3,7 @@ import Link from "next/link";
 import { listWorkflows } from "@/lib/workflows";
 import { listRunSummaries, type RunSummary } from "@/lib/runs";
 import { readOrderedConfig } from "@/lib/workflow-config";
-import { RunTime } from "../runs/run-list";
+import { RunTime, runOutcome } from "../runs/run-list";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -34,27 +34,6 @@ const templates = [
     name: "Calendar planning",
     purpose: "Create an event from a new planning row",
     apps: ["Google Sheets", "Google Calendar"],
-  },
-];
-
-const activity = [
-  {
-    name: "Payment follow-up",
-    detail: "Gmail message sent",
-    time: "10:42 AM",
-    state: "completed",
-  },
-  {
-    name: "New request handoff",
-    detail: "Condition did not match; actions skipped",
-    time: "9:18 AM",
-    state: "skipped",
-  },
-  {
-    name: "Payment follow-up",
-    detail: "Google Sheets step needs review",
-    time: "Yesterday",
-    state: "attention",
   },
 ];
 
@@ -179,6 +158,7 @@ export default async function Home({
   const latest = new Map<string, RunSummary>();
   for (const run of runs)
     if (!latest.has(run.workflowId)) latest.set(run.workflowId, run);
+  const activity = runs.slice(0, 5);
   return (
     <main className="min-h-svh bg-[#fffdf9] text-[#211b22]">
       <div className="mx-auto flex min-h-svh max-w-[1600px] flex-col lg:flex-row">
@@ -237,10 +217,10 @@ export default async function Home({
           </nav>
           <div className="mt-auto hidden border-t border-[#e0d9cf] px-6 py-6 lg:block">
             <Link
-              href="/mvp"
+              href="/runs"
               className={`inline-flex items-center gap-1 text-sm font-medium text-[#4c5420] underline underline-offset-4 ${focus}`}
             >
-              Live MVP overview
+              Run history
               <ArrowUpRight size={15} aria-hidden="true" />
             </Link>
           </div>
@@ -410,49 +390,55 @@ export default async function Home({
                       </h2>
                     </div>
                     <ol className="divide-y divide-[#e8e2da]">
-                      {activity.map((item) => (
-                        <li
-                          key={`${item.name}-${item.time}`}
-                          className="flex gap-3 py-4"
-                        >
-                          <span
-                            className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md ${item.state === "attention" ? "bg-[#fae8d8] text-[#9e481f]" : item.state === "skipped" ? "bg-[#f3f0ea] text-[#817781]" : "bg-[#e9edda] text-[#4c5420]"}`}
-                          >
-                            {item.state === "attention" ? (
-                              <WarningCircle size={19} aria-hidden="true" />
-                            ) : item.state === "skipped" ? (
-                              <ClockCounterClockwise
-                                size={19}
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <CheckCircle size={19} aria-hidden="true" />
-                            )}
-                          </span>
-                          <div>
-                            <p className="text-sm font-medium">{item.name}</p>
-                            <p className="mt-1 text-sm leading-5 text-[#625b65]">
-                              {item.detail}
-                            </p>
-                            <p className="mt-1 text-xs text-[#817781]">
-                              {item.time}
-                            </p>
-                          </div>
+                      {!activity.length && (
+                        <li className="py-4 text-sm text-[#625b65]">
+                          No runs yet.
                         </li>
-                      ))}
+                      )}
+                      {activity.map((run) => {
+                        const warning = needsReview(run);
+                        const success = run.state === "succeeded";
+                        const Icon = warning
+                          ? WarningCircle
+                          : success
+                            ? CheckCircle
+                            : ClockCounterClockwise;
+                        return (
+                          <li key={run.id}>
+                            <Link
+                              href={`/runs/${run.id}`}
+                              className={`flex gap-3 py-4 hover:bg-[#faf8f4] ${focus}`}
+                            >
+                              <span
+                                className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md ${warning ? "bg-[#fae8d8] text-[#9e481f]" : success ? "bg-[#e9edda] text-[#4c5420]" : "bg-[#f3f0ea] text-[#817781]"}`}
+                              >
+                                <Icon size={19} aria-hidden="true" />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium break-words">
+                                  {run.workflowName}
+                                </p>
+                                <p className="mt-1 text-sm text-[#625b65]">
+                                  {runOutcome(run)}
+                                </p>
+                                <p className="mt-1 text-xs text-[#817781]">
+                                  <RunTime date={run.createdAt} />
+                                </p>
+                              </div>
+                            </Link>
+                          </li>
+                        );
+                      })}
                     </ol>
+                    <Link
+                      href="/runs"
+                      className={`inline-flex items-center gap-1 text-sm font-medium text-[#4c5420] hover:underline ${focus}`}
+                    >
+                      View all runs
+                      <ArrowUpRight size={15} aria-hidden="true" />
+                    </Link>
                   </section>
                 </div>
-              </div>
-
-              <div className="mt-14 flex flex-wrap items-center justify-between gap-3 border-t border-[#e8e2da] pt-5 text-sm text-[#625b65]">
-                <Link
-                  href="/mvp"
-                  className={`inline-flex items-center gap-1 font-medium text-[#4c5420] underline underline-offset-4 ${focus}`}
-                >
-                  Open live MVP overview
-                  <ArrowUpRight size={15} aria-hidden="true" />
-                </Link>
               </div>
             </div>
           )}
