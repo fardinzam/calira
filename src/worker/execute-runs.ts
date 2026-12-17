@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { appendRow, uncertainRow } from "../lib/google/sheets";
 import { getDb } from "../lib/db";
 import { getGoogleSenderEmail } from "../lib/google/auth";
 import { evaluateFilter, prepareActions } from "../lib/response-mapping";
@@ -23,6 +24,8 @@ import {
   startCalendar,
   startCalendarLookup,
   startGmail,
+  startSheets,
+  finishSheets,
   type CalendarClient,
   type CalendarEventInput,
   type CalendarLookupClient,
@@ -33,6 +36,7 @@ import type { RunConfigSnapshot, SavedConfig } from "../lib/workflow-config";
 
 type RecoveryCalendar = CalendarClient & CalendarLookupClient;
 type ExecutionOptions = {
+  appendRow?: typeof appendRow;
   now?: () => Date;
   assertActive?: () => Promise<void>;
 };
@@ -236,6 +240,35 @@ export async function executeClaimedRun(
   for (const step of detail.steps) {
     if (step.name === "filter" || step.state === "succeeded") continue;
     if (step.nextAttemptAt && step.nextAttemptAt > now()) return;
+    if (step.name === "sheets") {
+      if (!actions.sheets || step.state !== "pending") return;
+      if (!senderReady) {
+        await markValidationFailed(
+          claim.id,
+          "invalid_action_input",
+          "Required response values or sender address are invalid",
+          db,
+        );
+        return;
+      }
+      const { spreadsheetId, tab, values } = actions.sheets;
+      await assertActive();
+      await startSheets(claim.id, db);
+      await assertActive();
+      let result;
+      try {
+        result = await (options.appendRow ?? appendRow)(
+          spreadsheetId,
+          tab,
+          values,
+        );
+      } catch {
+        result = uncertainRow;
+      }
+      await finishSheets(claim.id, result, db);
+      if (!result.ok) return;
+      continue;
+    }
     if (step.name === "calendar") {
       if (
         !actions.calendar ||

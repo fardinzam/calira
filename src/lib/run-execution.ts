@@ -409,6 +409,48 @@ export async function finishCalendarRejected(
   });
 }
 
+export async function startSheets(runId: string, db: Pool) {
+  await transaction(db, async (client) => {
+    await lockRunning(client, runId);
+    const result = await client.query(
+      `UPDATE step_run SET state='running',attempt_count=1,started_at=now()
+ WHERE run_id=$1 AND step_name='sheets' AND state='pending' AND attempt_count=0
+ AND NOT EXISTS (SELECT 1 FROM step_run prior WHERE prior.run_id=$1 AND prior.position<step_run.position AND prior.state<>'succeeded')`,
+      [runId],
+    );
+    requireUpdated(result.rowCount, "Sheets start");
+  });
+}
+
+export async function finishSheets(
+  runId: string,
+  result: ActionResult<{ updatedRange: string }>,
+  db: Pool,
+) {
+  await transaction(db, async (client) => {
+    await lockRunning(client, runId);
+    const state = result.ok
+      ? "succeeded"
+      : result.certainty === "unknown"
+        ? "uncertain"
+        : "failed";
+    const update = await client.query(
+      `UPDATE step_run SET state=$2,finished_at=now(),external_id=$3,error_code=$4,error_message=$5
+ WHERE run_id=$1 AND step_name='sheets' AND state='running'`,
+      [
+        runId,
+        state,
+        result.ok ? result.value.updatedRange : null,
+        result.ok ? null : result.code,
+        result.ok ? null : result.message,
+      ],
+    );
+    requireUpdated(update.rowCount, "Sheets finish");
+    if (result.ok) await finishIfComplete(client, runId);
+    else await failRun(client, runId, result.code, result.message);
+  });
+}
+
 export async function startGmail(
   runId: string,
   db: Pool = getDb(),

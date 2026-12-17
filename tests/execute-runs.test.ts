@@ -1321,3 +1321,61 @@ test("filter mismatch and invalid later action both prevent a Gmail write", asyn
     }
   });
 });
+
+const row: WorkflowStep = {
+  name: "sheets",
+  spreadsheetId: "demo",
+  tab: "Leads",
+  values: ["{{name}}", "Lead"],
+};
+test("Sheets runs in order and skips confirmed rows after restart", async () => {
+  await withSchema(async (db) => {
+    const calls: string[] = [];
+    const run = () =>
+      executePendingRuns(
+        {
+          lookupEvent: unexpectedLookup,
+          async insertEvent({ eventId }) {
+            calls.push("calendar");
+            return { ok: true, value: { eventId } };
+          },
+        },
+        {
+          async sendMessage() {
+            calls.push("gmail");
+            return { ok: true, value: { messageId: "sent" } };
+          },
+        },
+        db,
+        () => "owner@example.com",
+        {
+          async appendRow(id, tab, values) {
+            calls.push([id, tab, ...values].join("/"));
+            return { ok: true, value: { updatedRange: "Leads!A1:B1" } };
+          },
+        },
+      );
+    for (const steps of [
+      [row],
+      [gmailStep, row, calendarStep],
+      [row, calendarStep, gmailStep],
+    ]) {
+      calls.length = 0;
+      const { runId } = await queued(db, { steps });
+      await run();
+      await run();
+      assert.deepEqual(
+        calls,
+        steps.map((step) =>
+          step.name === "sheets" ? "demo/Leads/Alex Rivera/Lead" : step.name,
+        ),
+      );
+      const detail = await getRunDetail(runId, db);
+      assert.equal(detail?.state, "succeeded");
+      assert.equal(
+        detail.steps.find((step) => step.name === "sheets")?.externalId,
+        "Leads!A1:B1",
+      );
+    }
+  });
+});
