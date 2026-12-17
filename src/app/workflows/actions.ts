@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   deleteUnusedDraft,
@@ -71,15 +72,22 @@ export async function saveCanvas(input: {
         return metadata;
       },
     );
+    revalidatePath(`/workflows/${saved.id}`);
     return { id: saved.id, enabled: saved.enabled };
   } catch (error) {
-    return { error: safeBuilderError(error), metadata };
+    const message = safeBuilderError(error);
+    return {
+      error: message,
+      metadata,
+      needsPause: message === "Pause the workflow before editing",
+    };
   }
 }
 
 export async function pauseCanvas(id: string) {
   try {
     await setWorkflowEnabled(id, false, new Date());
+    revalidatePath(`/workflows/${id}`);
     return { paused: true };
   } catch {
     return { error: "Could not pause the workflow. Please try again." };

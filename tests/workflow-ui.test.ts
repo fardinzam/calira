@@ -1,3 +1,4 @@
+import cache from "next/cache";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -788,7 +789,8 @@ test("delete requires confirmation and a paused workflow without history", async
   }
 });
 
-test("canvas saves a draft, reorders, publishes and ignores submissions during pause", async () => {
+test("canvas saves a draft, reorders, publishes and ignores submissions during pause", async (t) => {
+  const invalidate = t.mock.method(cache, "revalidatePath", () => {});
   const { saveCanvas, pauseCanvas } = await actions;
   const { default: Edit } = await editWorkflowPage;
   const formId = "canvas-test";
@@ -827,7 +829,17 @@ test("canvas saves a draft, reorders, publishes and ignores submissions during p
       }
       assert.equal((await saveCanvas(publish)).enabled, true);
       assert.deepEqual((await getWorkflow(id, db))?.config, publish.config);
+      assert.equal(
+        invalidate.mock.calls.at(-1)?.arguments[0],
+        `/workflows/${id}`,
+      );
+      assert.equal((await saveCanvas({ ...input, id })).needsPause, true);
+      invalidate.mock.resetCalls();
       assert.equal((await pauseCanvas(id)).paused, true);
+      assert.equal(
+        invalidate.mock.calls.at(-1)?.arguments[0],
+        `/workflows/${id}`,
+      );
       const paused = new Date().toISOString();
       while (Date.now() <= Date.parse(paused))
         await new Promise((resolve) => setTimeout(resolve, 1));

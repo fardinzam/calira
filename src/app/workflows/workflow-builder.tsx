@@ -413,6 +413,7 @@ export default function WorkflowBuilder({
         config,
       });
       if (!result.id) {
+        if (result.needsPause) setEnabled(true);
         if (result.metadata) {
           setMetadata(result.metadata);
           if (
