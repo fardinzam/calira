@@ -1,0 +1,226 @@
+# Calira demo release implementation plan
+
+**Status** — Task 01 verified locally on December 16, 2026. Tasks 02–09 remain pending. Task 10 is optional and deferred until after Friday's demo.
+
+**Goal** — By Thursday night, December 17, 2026, the owner can sign in, build a workflow from scratch, publish it, submit a Google Form and inspect the real results. Rehearse Friday morning before the December 18 afternoon demo.
+
+**Architecture** — The existing Next.js app saves an ordered list of steps in PostgreSQL. One Node.js worker checks Forms, saves each new submission and runs the steps in order. The dashboard reads the results from the same database.
+
+**Stack** — TypeScript, React, Next.js, Tailwind, PostgreSQL with `pg`, `googleapis` and one authentication library for Google sign-in.
+
+**Scope** — Follow the [product direction](../product.md) and post-MVP roadmap. This plan covers the first composition increment and one new integration. Use the [MVP architecture](../architecture.md) and [decision log](../decisions.md) for existing recovery behavior.
+
+## What to demonstrate
+
+| Workflow              | Steps the owner chooses           | Visible result                                                                                  |
+| --------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Lead capture          | Forms → Sheets → Gmail            | One row with the lead's details and one personalized email                                      |
+| Appointment booking   | Forms → Filter → Calendar → Gmail | A qualifying request creates an event and sends confirmation. Other requests skip both actions. |
+| Priority notification | Forms → Filter → Gmail            | Only a high-priority submission sends a message. No date or Calendar setup required.            |
+
+Build these through the same editor. Each example is a test of what the user can compose. Keep example names and business rules out of the worker.
+
+## Scope and constraints
+
+- Run locally for one owner. Keep the app private. Use controlled Forms, an owner-owned calendar, a test spreadsheet and an inbox the owner controls.
+- Reuse the canvas, Server Actions, PostgreSQL queue, polling loop and Google clients. A loop with a switch on the step name is enough. Skip graph libraries, a plugin system, a separate queue and infrastructure changes.
+- Keep Google sign-in for Calira separate from the worker's Google Workspace permissions. Signing out closes the workspace session. Published workflows keep running.
+- Defer public signup, other login providers, additional apps, a Sheets trigger, repeated actions, branching, delays and mapping outputs from earlier actions. Advertise mapping from Form answers only.
+- Read the installed Next.js guides relevant to each change. Use the existing Node test runner and a **separate disposable** `TEST_DATABASE_URL`. Never run automated tests against the demo database. Keep secrets, Form answers and private Google IDs out of logs and evidence.
+- The owner requested task 01 directly. This document alone authorizes no changes, live sends, hosting or Git actions. The MVP milestone 04 record still lists owner review as pending. Preserve the original acceptance evidence.
+
+## Decisions that keep the code small
+
+**One workflow, one ordered list.** Keep the existing workflow name, Form ID and enabled flag. Store the optional filter and selected actions in `workflow.config_json`. Keep the trigger in `form_id` so the existing poller still knows what to fetch. For example, a priority notification could save this configuration.
+
+```json
+{
+  "version": 2,
+  "steps": [
+    { "name": "filter", "questionId": "q1", "equals": "High" },
+    {
+      "name": "gmail",
+      "to": "owner@example.com",
+      "subject": "Priority request from {{q2}}",
+      "body": "{{q3}}"
+    }
+  ]
+}
+```
+
+The example IDs stand for real question IDs returned by Forms. Show question titles in the editor and save IDs so renaming a question preserves the mapping. A simple text replacement handles placeholders. Never evaluate code or expressions.
+
+| Step     | Inputs                                                                 | Rule                                                                                                   |
+| -------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Forms    | Form ID and loaded questions                                           | Exactly one trigger, always first                                                                      |
+| Filter   | Question and comparison text                                           | Optional, directly after Forms. Continue on exact equality.                                            |
+| Gmail    | Recipient, subject, plain-text body                                    | One recipient. Use the configured sender.                                                              |
+| Calendar | Calendar ID, title, date question, time question, optional description | Default to `primary`. Keep the existing 60-minute duration and `America/Los_Angeles` timezone visible. |
+| Sheets   | Spreadsheet ID, tab, ordered column values                             | Append one row using the order shown in the editor.                                                    |
+
+Allow one to three actions in any order, each at most once. This lets `step_name` remain the stable ID within a run. Store the position separately so moving Gmail before Calendar changes execution and display order. Use literal text or Form placeholders in text fields. Select compatible question types for dates and times.
+
+**Draft and publish.** Require a name and Form ID to save a draft. Allow incomplete steps while disabled. Publishing validates the saved inputs against fresh Form metadata and enables polling only on success. Pause before editing an active workflow. Re-enabling starts from the new enable time. Previously queued work resumes with its original snapshot.
+
+## Review focus
+
+| Risk                                               | Proof                                                                                    |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| An old submission sends during setup               | Inspect pending work before starting the worker in 02. Verify the enable baseline in 04. |
+| A renamed or removed question breaks a mapping     | Verify rename, removal and incompatible types in 03 and 04.                              |
+| Reordering changes the wrong run                   | Edit after a run is queued and compare its saved order with the next run in 03.          |
+| Panning accidentally moves a step                  | Check background dragging and step reordering at different zoom levels in 04B.           |
+| A crash duplicates an email, event or row          | Simulate an interrupted call and restart in 03 and 05.                                   |
+| A signed-out visitor can invoke an action directly | Test protected pages and Server Actions independently in 07.                             |
+
+## Commit workflow
+
+Before starting each task, split it into small, independently checkable subtasks. State the exact commit count, proposed titles, files, changes and verification for each. Update the breakdown before changing scope.
+
+Keep each subtask and its tests together. Review the changes, obtain a separate read-only critic review and resolve findings before staging. Follow the owner's Git instructions for committing and pushing each reviewed subtask. Keep local secrets, database contents and backups out of Git.
+
+## Implementation order
+
+Work through the milestones in order. For each behavior change, add the failing case first, confirm the failure, implement the smallest fix and rerun the focused tests. For example, run `npx tsx --test tests/execute-runs.test.ts` with the test database configured. Check off work only after recording the result.
+
+### 01 · Restore PostgreSQL connectivity
+
+**Start with** `src/lib/db.ts`, `scripts/db-migrate.ts`, `.env.example`, `db/001_init.sql` through `db/005_gmail_uncertainty.sql` and `tests/migration.test.ts`.
+
+- [x] Reproduced the unavailable overview at `/mvp`. PostgreSQL accepted connections on localhost port 5432. The configured role and database matched the existing password file. A read-only query worked when given its path. The worker stayed stopped.
+- [x] Set `PGPASSFILE=.secrets/pgpass` in the ignored, owner-only `.env.local`. The app and worker now find the existing password without copying it. For migrations run from the repository root with both `DATABASE_URL` and `PGPASSFILE` in the process environment. The equivalent local command is `node --env-file=.env.local --import tsx scripts/db-migrate.ts`.
+- [x] Found migrations 001–002. Saved a private custom-format backup outside the repository and checked its table list. Ran `npm run db:migrate` twice with the local environment loaded. The first run applied 003–005 and the second applied nothing. Compared all original workflow, polling and run fields before and after. They were unchanged.
+- [x] Verified versions 001–005, HTTP 200 with expected data on `/mvp`, `/runs` and a run detail page, and read-only access using the worker's environment. All four tests in `tests/migration.test.ts` passed on a separate disposable database, removed afterward.
+
+**Starting point for 02** — Five workflows are disabled. The three older runs lack configuration snapshots and cannot execute actions. Use fresh submissions after enabling the controlled example. The installed `pg` version warns that automatic password-file loading will be removed in v9. Revisit the local credential setup before that upgrade.
+
+### 02 · Prove the original workflow still works
+
+**Start with** `scripts/google-authorize.ts`, `src/lib/google/auth.ts`, `src/lib/google/form-metadata.ts`, `src/worker/index.ts` and `src/worker/poll-forms.ts`.
+
+- [ ] Check the configured sender, token availability, Forms metadata and Calendar access. If authorization expired, renew the owner's grant using the existing local script. Keep token contents private.
+- [ ] Inspect enabled workflows and queued, running or retrying runs. Use an isolated demo database if unrelated work could execute. A single worker cycle can process **all** eligible runs.
+- [ ] Confirm which calendar, inbox and spreadsheet the owner authorizes for live checks and rehearsal. Use only those destinations throughout. Enable the original consultation workflow, submit one matching and one nonmatching response after enabling and run `npm run worker:once` twice.
+- [ ] Verify one event, one received message and one filtered run with zero action attempts. The second cycle must add nothing. Pause the example before building more workflows on the same Form.
+
+### 03 · Make the worker follow the saved steps
+
+This is the largest change. Prove each part independently before connecting the canvas.
+
+**A. Configuration and mapping** — `src/lib/workflow-config.ts`, `src/lib/response-mapping.ts`, `src/lib/workflows.ts`, `src/lib/runs.ts`, `tests/workflow-config.test.ts`, `tests/response-mapping.test.ts`, `tests/workflows.test.ts` and `tests/workflow-fixtures.ts`.
+
+- [ ] Define `WorkflowConfig` as the versioned list above. Use a TypeScript union for the allowed step shapes. Extend `validateWorkflowConfig(value: unknown, form: FormMetadata): WorkflowConfig` to reject duplicate actions, misplaced filters, unsupported fields, unknown placeholders and missing inputs for selected steps only.
+- [ ] Read old consultation configurations as the equivalent ordered steps. Translate old placeholder names using the stored question IDs. Keep old drafts editable, old snapshots unchanged and runs without snapshots as history only.
+- [ ] Test a two-question Form sending Gmail alone, Calendar without a sender address, a renamed question retaining its ID, and a deleted question blocking publication. Evaluate the filter first, then validate all selected action inputs before the first external write.
+
+**B. Storage and execution** — `db/006_ordered_steps.sql`, `scripts/db-migrate.ts`, `src/lib/run-execution.ts`, `src/worker/execute-runs.ts`, `tests/migration.test.ts`, `tests/run-execution.test.ts` and `tests/execute-runs.test.ts`.
+
+- [ ] Add a position to `step_run`, backfill existing rows in Filter → Calendar → Gmail order and allow `sheets` in the name constraint. Keep the current primary key. Register migration 006 and test both fresh and populated databases, including a second migration run.
+- [ ] Create only the saved steps when claiming a run. Replace fixed predecessor checks in claiming, starting, completing, retrying and displaying steps. Read order from the run snapshot, including queued runs that have no step rows yet.
+- [ ] Run the first unfinished step when due. Skip confirmed successes, stop on failure and finish when the last action succeeds. A filter mismatch marks remaining actions skipped. An action failure after an earlier successful action is a partial failure. A successful filter alone does not count as an external action.
+- [ ] Preserve the worker lock, response deduplication, scheduled retries for definite rate-limit rejections, Calendar ID lookup and Gmail uncertainty warning. Permit an explicit Gmail retry even for Gmail alone. After success continue with any later pending steps. Never replay completed actions.
+- [ ] With fake Google clients, assert exact call order for Gmail alone, Calendar alone and both orders together. Test an edit after queuing, a restart after the first success, a failed second action, an uncertain send and a manual retry. Re-run the original consultation and polling tests.
+- [ ] Once migration tests pass, stop the worker, back up the demo database and apply 006 before testing the editor. Verify existing run IDs, step outcomes, retry times and polling cursors are intact. Use the updated worker from here on.
+
+**Checkpoint** — A simple Form can send an email without a consultation question or Calendar setup. An old saved workflow still runs. Keep Sheets out of the picker until 05 passes.
+
+### 04 · Connect the canvas to real workflows
+
+**Files** — Reuse `src/app/builder-preview/canvas-preview.tsx` in `src/app/workflows/new/page.tsx` and `src/app/workflows/[id]/page.tsx`. Adapt `src/app/workflows/actions.ts`, `builder-save.ts`, `src/lib/workflows.ts` and `tests/workflow-ui.test.ts`.
+
+- [ ] Start a new canvas with a Forms trigger. Replace sample outputs with questions from `loadBuilderForm`. Preserve drag-and-drop, undo and redo. Limit the picker and movement to valid steps.
+- [ ] Connect Save draft, Publish, Pause and Edit to the existing Server Actions. Save and enable together on publish so a failed validation cannot activate a workflow. Show the failing field and retain edits.
+- [ ] Replace the old fixed fields in `src/app/workflows/workflow-builder.tsx` and its sample preview with the connected canvas. Update UI tests to exercise the real creation and edit routes. Maintain one editor.
+- [ ] Reopen a draft after refresh, reorder its actions, publish and verify the stored order. Test removal of a mapped question, invalid dates and incomplete fields. Verify a submission made while paused is ignored after re-enabling.
+- [ ] Allow confirmed deletion of disabled drafts with no run history. For workflows with runs, offer Pause and preserve history because the current database cascades deletes. Enforce the same restriction on the server.
+
+### 04B · Pan and zoom the workflow canvas
+
+**Depends on 04.** Keep the vertical workflow and its execution order. Panning and zooming only change the view. Keep the position and zoom local to the editor, outside saved workflow data and undo history.
+
+**Files** — Use the canvas component connected in 04, currently `src/app/builder-preview/canvas-preview.tsx`. Update `package.json` and `package-lock.json` only if adding a library.
+
+- [ ] Try `react-zoom-pan-pinch` on the workflow area first. Check that it works with the installed React version and existing step dragging before adopting it. Keep the toolbar, side panels, dialogs and zoom controls fixed.
+- [ ] Drag empty canvas space to pan. Show a grab cursor on the background and a grabbing cursor during a drag. Keep step dragging for reordering. Clicking a step still opens its settings.
+- [ ] Support two-finger trackpad panning, pinch-to-zoom and mouse-wheel zoom over the canvas. Zoom smoothly around the pointer and move and scale the dotted grid with the steps. Keep normal scrolling in panels and dialogs.
+- [ ] If the presentation browser treats wheel scrolling and trackpad panning alike, offer an explicit wheel setting for Pan or Zoom. Avoid guessing which device the user has.
+- [ ] Add floating, keyboard-accessible zoom out and zoom in buttons with a live percentage. **Fit** centers the entire workflow inside the visible canvas with padding, accounting for open panels. **Reset** returns to 100% with the trigger centered near the top.
+- [ ] On the presentation laptop, test a short workflow and the longest supported workflow with a mouse and trackpad. Pan and zoom, open the settings panel, fit, reset and edit a field. Confirm the controls remain reachable and the browser page stays at its original zoom.
+- [ ] Reorder actions while zoomed out and zoomed in. Pan, then press Undo once. It should undo the reorder. Save, reopen and check that only intentional workflow edits persisted.
+
+**Checkpoint** — The owner can fit the entire workflow on screen, zoom into an action, edit it and return to the overview without losing the selection or moving a step by accident.
+
+### 05 · Append a Google Sheets row
+
+**Files** — Create `src/lib/google/sheets.ts` and `tests/sheets.test.ts`. Extend the auth scopes, configuration, canvas and worker from 02–04. Cover restart behavior in `tests/execute-runs.test.ts`.
+
+- [ ] Enable the Sheets API for the owner project, request [Sheets write access](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/append) and renew the worker grant. Recheck Forms access.
+- [ ] Add `appendRow(spreadsheetId: string, tab: string, values: string[])` using the existing Google client. Use [RAW values](https://developers.google.com/workspace/sheets/api/reference/rest/v4/ValueInputOption) so answers stay literal. Save the updated range on success.
+- [ ] Test a tab with spaces, a value beginning with `=`, a permission rejection and a timeout. Disable automatic client retries. An interrupted or unconfirmed append stops as uncertain and directs the owner to check the sheet. Never append again automatically.
+- [ ] Verify Forms → Sheets and Forms → Sheets → Gmail with controlled data. Confirm column order, one row per response and no extra row after a restart.
+
+### 06 · Show real workflows and runs
+
+**Files** — `src/app/home/page.tsx`, `src/app/runs/page.tsx`, `src/app/runs/run-list.tsx`, `src/app/runs/[id]/page.tsx`, `src/lib/workflows.ts`, `src/lib/runs.ts`, `src/worker/poll-forms.ts` and `tests/run-detail-ui.test.ts`.
+
+- [ ] Replace sample data with workflow names, selected apps, enabled status, last run and recent activity. Count active workflows, paused or draft workflows and runs needing review from the database. Link each item to its editor or run.
+- [ ] Show the last successful Forms check. Persist a safe polling error in the existing `last_error` column and clear it on success. Explain the roughly one-minute polling interval and provide a refresh action.
+- [ ] Render steps in saved order. Remove messages that assume Calendar always precedes Gmail. Test empty, unavailable, queued, filtered, successful, failed, partial and uncertain states. Verify the UI never offers a full replay.
+
+### 07 · Add Google sign-in for the owner
+
+**Files** — `src/app/auth-screen.tsx`, `src/app/login/page.tsx`, `src/app/signup/page.tsx`, `src/auth.ts`, `src/app/api/auth/[...nextauth]/route.ts`, protected pages, both workflow and run Server Actions, `.env.example`, package files and `tests/auth.test.ts`.
+
+- [ ] Use the [Auth.js Google provider](https://authjs.dev/getting-started/providers/google) with library-managed cookie sessions. Confirm compatibility with the installed Next.js version. Configure the local web callback separately from the worker's existing authorization script.
+- [ ] Allow only the configured owner's [Google account ID](https://developers.google.com/identity/openid-connect/openid-connect) (`sub`). Deny access if the setting is missing. Keep the worker token out of the browser and session.
+- [ ] Replace the password form with Continue with Google and provide sign-out. Redirect signup to login. Check the owner session on every private page and inside every Server Action, including metadata loading, publishing, deleting and retrying.
+- [ ] Verify a session survives refresh. Test missing, wrong-account and signed-out sessions against direct page URLs and actions. Confirm denied requests perform no database writes or Google calls.
+
+### 08 · Make every visible promise accurate
+
+**Files** — `src/app/page.tsx`, `layout.tsx`, `examples-carousel.tsx`, `faq-accordion.tsx`, `demo-modal.tsx`, `home/page.tsx`, `mvp/page.tsx` and `builder-preview/page.tsx` under `src/app/`.
+
+- [ ] Route every build button to the real editor through sign-in. Redirect old MVP and preview URLs to the dashboard and editor. Use Calira titles and consistent navigation through run details.
+- [ ] Replace unsupported app examples with verified workflows. Hide unfinished templates, video, test-run controls and unsaved notes. Show the real owner connection status and reconnection guidance on failure.
+- [ ] Walk every visible link and button on the presentation laptop. Check loading, empty and error states, long question titles and the canvas at presentation zoom.
+
+### 09 · Verify Thursday night and rehearse Friday
+
+- [ ] Run `npm run format:check`, `npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build`. Recheck migration tests and verify the demo database is current.
+- [ ] Before rehearsal, start PostgreSQL, the built app with `npm run start` and one `npm run worker` process against the same demo database. Verify Google login, the worker grant and a recent successful poll.
+- [ ] At presentation resolution, fit the workflow, zoom in to explain a mapping, pan to the next action and reset the view before publishing. Verify the published order matches the canvas.
+- [ ] Use distinct Forms or pause unrelated workflows. Build lead capture live, show a saved appointment workflow and edit the priority filter. Submit fresh responses after publishing. Inspect run details and verify the actual inbox, sheet and calendar. Keep the terminal out of the presentation.
+- [ ] Restart the worker and confirm no duplicate effects. Use mocked failures for recovery tests. Keep a previously verified run available if the network fails during the presentation.
+- [ ] Record the actual commands, dates, results and omissions below. Update [product](../product.md), [architecture](../architecture.md) and [decisions](../decisions.md) to reflect shipped behavior. Obtain a separate read-only critic review, resolve findings and stop for owner review.
+
+**How to explain it during the demo**
+
+> When I publish, Calira saves the steps in the order I chose. A background worker checks Google Forms about once a minute, even if I close the browser. Each submission gets a run with a copy of those steps. The worker records each result, so I can see where it stopped and which actions already succeeded.
+
+### 10 · Optional Render deployment after the demo
+
+**Deferred.** Friday's demo runs locally and is complete at 09. Skip this task if time or budget is tight. Start only after the demo and a separate owner decision to host online.
+
+- [ ] Review [Render pricing](https://render.com/pricing), resource sizes and ongoing cost with the owner before creating paid services. Confirm acceptance of a publicly reachable login page with owner-only workspace access. Keep the private AWS plan as an alternative.
+- [ ] Deploy the same revision as a [Next.js web service](https://render.com/docs/deploy-nextjs-app) and one [background worker](https://render.com/docs/background-workers) in the same region as a fresh managed PostgreSQL database. Use the project's Node version. Verify `tsx` is installed for migrations and worker startup. Keep the worker stopped until setup is complete.
+- [ ] Set the internal database URL and required secrets on the relevant services. Use a [secret file](https://render.com/docs/configure-environment-variables) for the worker's Google grant, accessible to both processes through `GOOGLE_TOKEN_FILE`. Configure the hosted Google login callback and web session secret separately. Keep local data and credentials out of the repository.
+- [ ] Run `npm run db:migrate` once against the hosted database. Build and start the web app with `npm run build` and `npm run start`. Verify HTTPS, owner sign-in, sign-out and denial of private pages and Server Actions for anonymous and other accounts.
+- [ ] Pause any local workflow watching the same Form before starting `npm run worker` online. Publish a controlled test workflow, submit one response, restart the worker and verify one run and one external result. If reverting to local execution, stop the hosted worker first.
+- [ ] Record the measured service usage, monthly cost estimate, backup and restore procedure, Google reauthorization steps and how to shut down paid resources. Keep this evidence separate from the demo checks.
+
+## Deadline and review gate
+
+**Wednesday night** — Aim to finish 01–03. **Thursday morning** — Connect the canvas, verify pan and zoom in 04B, then try Sheets. **Thursday afternoon** — Finish the dashboard, sign-in and visible copy. **Thursday evening** — Freeze features and verify. **Friday morning** — Rehearse on the presentation laptop.
+
+If Sheets threatens rehearsal time, remove it from the picker and marketing, and demonstrate Forms → Gmail, Forms → Calendar and the filtered appointment workflow. Record the reduced scope. Protect the time for login, actual execution, failure visibility and duplicate checks. If those checks fail, report the blocker before calling the demo ready.
+
+The operability plan proposes `006_worker_status`. If this release ships `006_ordered_steps`, give worker health the next free migration number when revisiting that plan. The AWS plan remains deferred and still depends on operability review.
+
+| Evidence                                                          | Result                                                     |
+| ----------------------------------------------------------------- | ---------------------------------------------------------- |
+| Database recovery and migration checks                            | Passed locally on 2026-12-16. Four migration tests passed. |
+| Automated tests, typecheck, formatting, lint and build            | Pending                                                    |
+| Live Google operations and filtered submission                    | Pending                                                    |
+| Canvas gestures, controls and reordering at different zoom levels | Pending                                                    |
+| Login, access denial, editing and restart rehearsal               | Pending                                                    |
+| Deferred items, critic findings and owner review                  | Pending                                                    |
