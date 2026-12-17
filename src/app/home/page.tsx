@@ -155,6 +155,12 @@ function workflowApps(config: Record<string, unknown> | null) {
   return ["Google Forms", ...steps.map((step) => appNames[step.name])];
 }
 
+function needsReview(run: RunSummary) {
+  return (
+    run.state === "failed" || run.state === "partially_failed" || run.uncertain
+  );
+}
+
 export default async function Home({
   searchParams,
 }: {
@@ -168,6 +174,8 @@ export default async function Home({
           () => null,
         );
   const [workflows, runs] = dashboard ?? [[], []];
+  const active = workflows.filter((w) => w.enabled).length;
+  const reviewCount = runs.filter(needsReview).length;
   const latest = new Map<string, RunSummary>();
   for (const run of runs)
     if (!latest.has(run.workflowId)) latest.set(run.workflowId, run);
@@ -369,16 +377,20 @@ export default async function Home({
                     <dl className="grid grid-cols-3 divide-x divide-[#e8e2da] py-4 text-center">
                       <div>
                         <dt className="text-xs text-[#817781]">Active</dt>
-                        <dd className="mt-1 text-xl font-medium">2</dd>
+                        <dd className="mt-1 text-xl font-medium">{active}</dd>
                       </div>
                       <div>
-                        <dt className="text-xs text-[#817781]">Draft</dt>
-                        <dd className="mt-1 text-xl font-medium">1</dd>
+                        <dt className="text-xs text-[#817781]">
+                          Paused / draft
+                        </dt>
+                        <dd className="mt-1 text-xl font-medium">
+                          {workflows.length - active}
+                        </dd>
                       </div>
                       <div>
                         <dt className="text-xs text-[#817781]">Needs review</dt>
                         <dd className="mt-1 text-xl font-medium text-[#9e481f]">
-                          1
+                          {reviewCount}
                         </dd>
                       </div>
                     </dl>
