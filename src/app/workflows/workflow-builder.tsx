@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import Link from "next/link";
 import {
   ArrowClockwise,
@@ -592,7 +593,7 @@ export default function WorkflowBuilder({
     );
 
   return (
-    <main className="flex min-h-svh flex-col bg-[#fffdf9] text-[#211b22]">
+    <main className="flex h-dvh flex-col overflow-hidden bg-[#fffdf9] text-[#211b22]">
       <header className="z-10 flex flex-wrap items-center justify-between gap-3 border-b border-[#e8e2da] bg-[#fffdf9] px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <Link
@@ -1004,17 +1005,8 @@ export default function WorkflowBuilder({
           </aside>
         )}
 
-        <section
-          aria-label="Workflow canvas"
-          onClick={() => setSelectedId(null)}
-          className="min-w-0 flex-1 bg-[#f7f5f0]"
-          style={{
-            backgroundImage:
-              "radial-gradient(#ddd9cf 0.8px, transparent 0.8px)",
-            backgroundSize: "24px 24px",
-          }}
-        >
-          <div className="mx-auto flex max-w-[650px] flex-col items-center px-5 py-8 sm:px-8 sm:py-12">
+        <CanvasViewport>
+          <div className="mx-auto flex w-full max-w-[650px] flex-col items-center px-5 py-8 sm:px-8 sm:py-12">
             <div className="mb-8 rounded-md border border-[#e8e2da] bg-[#fffdf9] px-3 py-1.5 text-xs text-[#625b65]">
               When this happens, run the steps below
             </div>
@@ -1115,12 +1107,12 @@ export default function WorkflowBuilder({
                 : "Select a step to edit its settings."}
             </p>
           </div>
-        </section>
+        </CanvasViewport>
 
         {selectedStep && selectedOperation && (
           <aside
             aria-label="Step settings"
-            className="fixed inset-0 z-20 flex flex-col xl:max-h-[calc(100svh-80px)] border-l border-[#e8e2da] bg-[#fffdf9] xl:static xl:w-[340px] xl:shrink-0"
+            className="fixed inset-0 z-20 flex flex-col border-l border-[#e8e2da] bg-[#fffdf9] xl:static xl:w-[340px] xl:shrink-0"
           >
             <div className="flex items-center justify-between border-b border-[#e8e2da] px-5 py-5">
               <div>
@@ -1503,5 +1495,31 @@ export default function WorkflowBuilder({
         </div>
       </dialog>
     </main>
+  );
+}
+
+function CanvasViewport({ children }: { children: React.ReactNode }) {
+  return (
+    <section
+      aria-label="Workflow canvas"
+      className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-[#f7f5f0]"
+    >
+      <TransformWrapper
+        limitToBounds={false}
+        panning={{ excluded: ["button"], velocityDisabled: true }}
+        wheel={{ disabled: true }}
+        pinch={{ disabled: true }}
+        doubleClick={{ disabled: true }}
+      >
+        <TransformComponent
+          infinite
+          wrapperStyle={{ width: "100%", height: "100%" }}
+          contentStyle={{ width: "100%" }}
+          wrapperClass="cursor-grab active:cursor-grabbing select-none [&_button]:cursor-pointer"
+        >
+          {children}
+        </TransformComponent>
+      </TransformWrapper>
+    </section>
   );
 }
