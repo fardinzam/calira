@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
+import {
+  TransformWrapper,
+  TransformComponent,
+  type ReactZoomPanPinchContentRef,
+} from "react-zoom-pan-pinch";
 import Link from "next/link";
 import {
   ArrowClockwise,
@@ -17,6 +21,8 @@ import {
   Pulse,
   MagnifyingGlass,
   Plus,
+  Minus,
+  CornersOut,
   Trash,
   UploadSimple,
   WarningCircle,
@@ -1500,6 +1506,26 @@ export default function WorkflowBuilder({
 
 function CanvasViewport({ children }: { children: React.ReactNode }) {
   const [panWheel, setPanWheel] = useState(false);
+  const view = useRef<ReactZoomPanPinchContentRef>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(100);
+  const button = `inline-flex h-8 items-center justify-center rounded-md px-2 text-sm font-medium hover:bg-[#f3f0ea] disabled:opacity-40 ${focus}`;
+  function fit() {
+    const api = view.current;
+    const surface = api?.instance.wrapperComponent;
+    const content = api?.instance.contentComponent;
+    if (!api || !surface || !content || !controls.current) return;
+    // Content fills the viewport width and includes padding around the steps.
+    const width = surface.clientWidth;
+    const height = surface.clientHeight - controls.current.offsetHeight - 24;
+    const scale = Math.max(0.25, Math.min(1, height / content.offsetHeight));
+    void api.setTransform(
+      (width * (1 - scale)) / 2,
+      (height - content.offsetHeight * scale) / 2,
+      scale,
+      180,
+    );
+  }
 
   return (
     <section
@@ -1507,6 +1533,7 @@ function CanvasViewport({ children }: { children: React.ReactNode }) {
       className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-[#f7f5f0]"
     >
       <TransformWrapper
+        ref={view}
         limitToBounds={false}
         panning={{ excluded: ["button"], velocityDisabled: true }}
         minScale={0.25}
@@ -1516,6 +1543,7 @@ function CanvasViewport({ children }: { children: React.ReactNode }) {
         wheel={{ wheelDisabled: panWheel, step: 0.003 }}
         trackPadPanning={{ disabled: !panWheel, velocityDisabled: true }}
         onTransform={({ instance }, { positionX, positionY, scale }) => {
+          setZoom(Math.round(scale * 100));
           const surface = instance.wrapperComponent;
           if (!surface) return;
           surface.style.backgroundPosition = `${positionX}px ${positionY}px`;
@@ -1537,18 +1565,71 @@ function CanvasViewport({ children }: { children: React.ReactNode }) {
           {children}
         </TransformComponent>
       </TransformWrapper>
-      <label className="absolute right-4 bottom-4 flex items-center gap-2 rounded-lg border border-[#e8e2da] bg-[#fffdf9] px-3 py-2 text-xs text-[#625b65] shadow-sm">
-        Wheel
-        <select
-          aria-label="Wheel action"
-          className={`rounded text-sm font-medium text-[#211b22] ${focus}`}
-          value={panWheel ? "pan" : "zoom"}
-          onChange={(event) => setPanWheel(event.target.value === "pan")}
+      <div
+        ref={controls}
+        className="pointer-events-none absolute inset-x-3 bottom-4 flex flex-wrap items-center justify-between gap-2"
+      >
+        <div
+          role="group"
+          aria-label="Canvas view"
+          className="pointer-events-auto flex items-center rounded-lg border border-[#e8e2da] bg-[#fffdf9] p-1 shadow-sm"
         >
-          <option value="zoom">Zoom</option>
-          <option value="pan">Pan</option>
-        </select>
-      </label>
+          <button
+            type="button"
+            aria-label="Zoom out"
+            className={button}
+            disabled={zoom <= 25}
+            onClick={() => view.current?.zoomOut(0.1, 140)}
+          >
+            <Minus size={16} />
+          </button>
+          <output
+            aria-label="Canvas zoom"
+            className="w-12 text-center text-sm tabular-nums"
+          >
+            {zoom}%
+          </output>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            className={button}
+            disabled={zoom >= 200}
+            onClick={() => view.current?.zoomIn(0.1, 140)}
+          >
+            <Plus size={16} />
+          </button>
+          <span className="mx-1 h-4 w-px bg-[#e8e2da]" />
+          <button
+            type="button"
+            aria-label="Fit workflow"
+            className={button}
+            onClick={fit}
+          >
+            <CornersOut size={16} className="mr-1" />
+            Fit
+          </button>
+          <button
+            type="button"
+            aria-label="Reset view"
+            className={button}
+            onClick={() => view.current?.resetTransform(180)}
+          >
+            Reset
+          </button>
+        </div>
+        <label className="pointer-events-auto flex items-center gap-2 rounded-lg border border-[#e8e2da] bg-[#fffdf9] px-3 py-2 text-xs text-[#625b65] shadow-sm">
+          Wheel
+          <select
+            aria-label="Wheel action"
+            className={`rounded text-sm font-medium text-[#211b22] ${focus}`}
+            value={panWheel ? "pan" : "zoom"}
+            onChange={(event) => setPanWheel(event.target.value === "pan")}
+          >
+            <option value="zoom">Zoom</option>
+            <option value="pan">Pan</option>
+          </select>
+        </label>
+      </div>
     </section>
   );
 }
