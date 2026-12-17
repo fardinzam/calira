@@ -1,6 +1,6 @@
 # Calira demo release implementation plan
 
-**Status** — Tasks 01 through 03 verified on December 16, 2026. Tasks 04 through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
+**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B and Tasks 05 through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
 
 **Goal** — By Thursday night, December 17, 2026, the owner can sign in, build a workflow from scratch, publish it, submit a Google Form and inspect the real results. Rehearse Friday morning before the December 18 afternoon demo.
 
@@ -145,19 +145,23 @@ With the worker stopped and all workflows disabled, a private backup was saved a
 
 ### 04 · Connect the canvas to real workflows
 
-**Files** — Reuse `src/app/builder-preview/canvas-preview.tsx` in `src/app/workflows/new/page.tsx` and `src/app/workflows/[id]/page.tsx`. Adapt `src/app/workflows/actions.ts`, `builder-save.ts`, `src/lib/workflows.ts` and `tests/workflow-ui.test.ts`.
+**Files** — Use the shared canvas in `src/app/workflows/workflow-builder.tsx` in `src/app/workflows/new/page.tsx` and `src/app/workflows/[id]/page.tsx`. Adapt `src/app/workflows/actions.ts`, `builder-save.ts`, `src/lib/workflows.ts` and `tests/workflow-ui.test.ts`.
 
-- [ ] Start a new canvas with a Forms trigger. Replace sample outputs with questions from `loadBuilderForm`. Preserve drag-and-drop, undo and redo. Limit the picker and movement to valid steps.
-- [ ] Connect Save draft, Publish, Pause and Edit to the existing Server Actions. Save and enable together on publish so a failed validation cannot activate a workflow. Show the failing field and retain edits.
-- [ ] Replace the old fixed fields in `src/app/workflows/workflow-builder.tsx` and its sample preview with the connected canvas. Update UI tests to exercise the real creation and edit routes. Maintain one editor.
-- [ ] Reopen a draft after refresh, reorder its actions, publish and verify the stored order. Test removal of a mapped question, invalid dates and incomplete fields. Verify a submission made while paused is ignored after re-enabling.
-- [ ] Allow confirmed deletion of disabled drafts with no run history. For workflows with runs, offer Pause and preserve history because the current database cascades deletes. Enforce the same restriction on the server.
+- [x] Start a new canvas with a Forms trigger. Replace sample outputs with questions from `loadBuilderForm`. Preserve drag-and-drop, undo and redo. Limit the picker and movement to valid steps.
+- [x] Connect Save draft, Publish, Pause and Edit to the existing Server Actions. Save and enable together on publish so a failed validation cannot activate a workflow. Show the failing field and retain edits.
+- [x] Replace the old fixed fields in `src/app/workflows/workflow-builder.tsx` and its sample preview with the connected canvas. Update UI tests to exercise the real creation and edit routes. Maintain one editor.
+- [x] Reopen a draft after refresh, reorder its actions, publish and verify the stored order. Test removal of a mapped question, invalid dates and incomplete fields. Verify a submission made while paused is ignored after re-enabling.
+- [x] Allow confirmed deletion of disabled drafts with no run history. For workflows with runs, offer Pause and preserve history because the current database cascades deletes. Enforce the same restriction on the server.
+
+**Verified December 17, 2026** — All 179 automated tests passed on a disposable database. Tests covered stale mappings, incompatible date questions, incomplete fields, publish rollback, edits after pause, ignoring paused responses, and deletion safeguards. Lint, type checking and the production build passed.
+
+In the production build on a second disposable database, the editor loaded six questions from the controlled Google Form. A new Gmail draft reopened and showed a required recipient error on publication. A copy of the original consultation workflow supported Move up, undo, redo, save, refresh, publish and pause. The stored order began with Filter → Gmail and the editor showed Calendar last. Both workflows were disabled before cleanup. The worker stayed off. Live composed sends and events remain for rehearsal. Check pointer dragging alongside pan and zoom in 04B.
 
 ### 04B · Pan and zoom the workflow canvas
 
 **Depends on 04.** Keep the vertical workflow and its execution order. Panning and zooming only change the view. Keep the position and zoom local to the editor, outside saved workflow data and undo history.
 
-**Files** — Use the canvas component connected in 04, currently `src/app/builder-preview/canvas-preview.tsx`. Update `package.json` and `package-lock.json` only if adding a library.
+**Files** — Use the canvas component connected in 04, now `src/app/workflows/workflow-builder.tsx`. Update `package.json` and `package-lock.json` only if adding a library.
 
 - [ ] Try `react-zoom-pan-pinch` on the workflow area first. Check that it works with the installed React version and existing step dragging before adopting it. Keep the toolbar, side panels, dialogs and zoom controls fixed.
 - [ ] Drag empty canvas space to pan. Show a grab cursor on the background and a grabbing cursor during a drag. Keep step dragging for reordering. Clicking a step still opens its settings.

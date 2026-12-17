@@ -13,7 +13,14 @@ import {
   setWorkflowEnabled,
   saveWorkflow,
 } from "../src/lib/workflows";
-import { config, gmailStep, metadataFor, questions } from "./workflow-fixtures";
+import { pollWorkflow } from "../src/worker/poll-forms";
+import {
+  config,
+  calendarStep,
+  gmailStep,
+  metadataFor,
+  questions,
+} from "./workflow-fixtures";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error("Missing TEST_DATABASE_URL");
@@ -767,5 +774,82 @@ test("delete requires confirmation and a paused workflow without history", async
     assert.equal(await getWorkflow(draft.id, db), null);
   } finally {
     await db.query("DELETE FROM workflow WHERE id=$1", [draft.id]);
+  }
+});
+
+test("canvas saves a draft, reorders, publishes and ignores submissions during pause", async () => {
+  const { saveCanvas, pauseCanvas } = await actions;
+  const { default: Edit } = await editWorkflowPage;
+  const formId = "canvas-test";
+  const input = {
+    name: "Bookings",
+    formId,
+    config: { version: 2, steps: [gmailStep, calendarStep] },
+    saveAs: "draft" as const,
+  };
+  const { id } = await saveCanvas(input);
+  assert.ok(id);
+  try {
+    const html = renderToStaticMarkup(
+      await Edit({ params: Promise.resolve({ id }) }),
+    ).split("<dialog")[0];
+    assert.match(html, /Send email[\s\S]*Create event/);
+    const publish = {
+      ...input,
+      id,
+      config: { version: 2, steps: [calendarStep, gmailStep] },
+      saveAs: "publish" as const,
+    };
+    await withFormApi(formId, ["Consultation"], async () => {
+      for (const step of [
+        { ...calendarStep, dateQuestionId: "time" },
+        { ...gmailStep, subject: "{{removed}}" },
+        { ...gmailStep, body: "" },
+      ]) {
+        const result = await saveCanvas({
+          ...publish,
+          config: { version: 2, steps: [step] },
+        });
+        assert.ok(result.error);
+        assert.equal(result.metadata?.formId, formId);
+        assert.deepEqual((await getWorkflow(id, db))?.config, input.config);
+      }
+      assert.equal((await saveCanvas(publish)).enabled, true);
+      assert.deepEqual((await getWorkflow(id, db))?.config, publish.config);
+      assert.equal((await pauseCanvas(id)).paused, true);
+      const paused = new Date().toISOString();
+      while (Date.now() <= Date.parse(paused))
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      assert.equal((await saveCanvas(publish)).enabled, true);
+      const resumed = new Date().toISOString();
+      await pollWorkflow(
+        id,
+        {
+          async listFormResponses() {
+            return {
+              responses: [paused, resumed].map((createTime) => ({
+                responseId: createTime,
+                createTime,
+                lastSubmittedTime: resumed,
+                answers: {},
+              })),
+            };
+          },
+        },
+        db,
+      );
+      const runs = await db.query(
+        "SELECT response_id,config_snapshot FROM run WHERE workflow_id=$1",
+        [id],
+      );
+      assert.deepEqual(runs.rows, [
+        {
+          response_id: resumed,
+          config_snapshot: { formId, config: publish.config },
+        },
+      ]);
+    });
+  } finally {
+    await db.query("DELETE FROM workflow WHERE id=$1", [id]);
   }
 });
