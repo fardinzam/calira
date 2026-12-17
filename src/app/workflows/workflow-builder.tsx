@@ -30,13 +30,19 @@ import {
   compatibleQuestion,
   bareEmail,
 } from "@/lib/workflow-config";
-import { saveCanvas, pauseCanvas, loadBuilderForm } from "./actions";
+import {
+  deleteCanvas,
+  saveCanvas,
+  pauseCanvas,
+  loadBuilderForm,
+} from "./actions";
 type EditableWorkflow = {
   id: string;
   name: string;
   formId: string;
   config: Record<string, unknown> | null;
   enabled: boolean;
+  hasRuns: boolean;
 };
 
 const emptyConfig: WorkflowConfig = {
@@ -429,6 +435,28 @@ export default function WorkflowBuilder({
       if (!navigating) setBusy(false);
     }
   }
+  async function deleteDraft() {
+    if (!workflow || locked || workflow.hasRuns) return;
+    if (
+      !window.confirm(
+        "Delete the draft “" + saved.name + "”? This cannot be undone.",
+      )
+    )
+      return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const result = await deleteCanvas(workflow.id, true);
+      if (result.deleted) {
+        window.location.replace("/home");
+        return;
+      }
+      setError(result.error ?? "Could not delete this draft.");
+    } catch {
+      setError("Could not confirm deletion. Refresh to check.");
+    }
+    setBusy(false);
+  }
   async function pause() {
     if (!workflow || busy) return;
     setBusy(true);
@@ -626,6 +654,18 @@ export default function WorkflowBuilder({
             <ArrowClockwise size={18} />
           </button>
           <span className="mx-1 hidden h-6 w-px bg-[#e8e2da] sm:block" />
+          {workflow && !enabled && !workflow.hasRuns && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={deleteDraft}
+              title="Delete draft"
+              aria-label="Delete draft"
+              className={`rounded-md p-2 text-[#9e481f] hover:bg-[#fbf3ed] ${focus}`}
+            >
+              <Trash size={18} />
+            </button>
+          )}
           {enabled ? (
             <button
               type="button"
@@ -954,7 +994,9 @@ export default function WorkflowBuilder({
                     Reset changes
                   </button>
                   <p className="mt-3 text-xs leading-5 text-[#817781]">
-                    Reset can be undone from the top bar.
+                    {workflow?.hasRuns
+                      ? "This workflow has run history and cannot be deleted."
+                      : "Reset can be undone from the top bar."}
                   </p>
                 </>
               )}

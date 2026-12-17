@@ -731,3 +731,41 @@ test("publish validates fresh questions and atomically starts polling", async ()
     await db.query("DELETE FROM workflow WHERE id=$1", [saved.id]);
   }
 });
+
+test("delete requires confirmation and a paused workflow without history", async () => {
+  const { deleteCanvas } = await actions;
+  const { default: Edit } = await editWorkflowPage;
+  const { id } = await saveWorkflow(
+    { name: "Disposable", formId: "demo", config },
+    db,
+    metadataFor("demo"),
+  );
+  const render = async () =>
+    renderToStaticMarkup(await Edit({ params: Promise.resolve({ id }) }));
+  try {
+    assert.match(await render(), /Delete draft/);
+    assert.ok((await deleteCanvas(id, false)).error);
+    await setWorkflowEnabled(id, true, new Date(), db, metadataFor("demo"));
+    assert.ok((await deleteCanvas(id, true)).error);
+    await setWorkflowEnabled(id, false, new Date(), db);
+    await db.query(
+      "INSERT INTO run(workflow_id,response_id,create_time,last_submitted_time,answers_json) VALUES($1,'response',now(),now(),'{}')",
+      [id],
+    );
+    assert.doesNotMatch(await render(), /Delete draft/);
+    assert.ok((await deleteCanvas(id, true)).error);
+    assert.equal(
+      (await db.query("SELECT 1 FROM run WHERE workflow_id=$1", [id])).rowCount,
+      1,
+    );
+  } finally {
+    await db.query("DELETE FROM workflow WHERE id=$1", [id]);
+  }
+  const draft = await saveWorkflow({ name: "Unused", formId: "demo" }, db);
+  try {
+    assert.equal((await deleteCanvas(draft.id, true)).deleted, true);
+    assert.equal(await getWorkflow(draft.id, db), null);
+  } finally {
+    await db.query("DELETE FROM workflow WHERE id=$1", [draft.id]);
+  }
+});

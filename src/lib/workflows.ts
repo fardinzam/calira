@@ -15,6 +15,7 @@ export type Workflow = {
   config: Record<string, unknown> | null;
   enabled: boolean;
   enabledAt: Date | null;
+  hasRuns: boolean;
   cursorAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -27,6 +28,7 @@ type WorkflowRow = {
   config_json: Record<string, unknown> | null;
   enabled: boolean;
   enabled_at: Date | null;
+  has_runs: boolean;
   cursor_at: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -34,7 +36,7 @@ type WorkflowRow = {
 
 const selectWorkflows = `
   SELECT w.id, w.name, w.form_id, w.config_json, w.enabled, w.enabled_at,
-         p.cursor_at, w.created_at, w.updated_at
+         EXISTS (SELECT 1 FROM run WHERE workflow_id=w.id) AS has_runs, p.cursor_at, w.created_at, w.updated_at
   FROM workflow w
   JOIN form_poll_state p ON p.workflow_id = w.id
 `;
@@ -47,6 +49,7 @@ function toWorkflow(row: WorkflowRow): Workflow {
     config: row.config_json,
     enabled: row.enabled,
     enabledAt: row.enabled_at,
+    hasRuns: row.has_runs,
     cursorAt: row.cursor_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -273,4 +276,25 @@ export async function listEnabledWorkflows(
     `${selectWorkflows} WHERE w.enabled = true ORDER BY w.created_at DESC, w.id DESC`,
   );
   return result.rows.map(toWorkflow);
+}
+
+export async function deleteUnusedDraft(id: string, db: Pool = getDb()) {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    // Wait for any concurrent response insert before checking history.
+    await client.query("SELECT id FROM workflow WHERE id=$1 FOR UPDATE", [id]);
+    const result = await client.query(
+      `DELETE FROM workflow WHERE id=$1 AND enabled=false
+ AND NOT EXISTS (SELECT 1 FROM run WHERE workflow_id=$1)`,
+      [id],
+    );
+    await client.query("COMMIT");
+    return result.rowCount === 1;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }

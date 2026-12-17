@@ -20,6 +20,7 @@ export default async function EditWorkflow({
         formId: workflow.formId,
         config: workflow.config,
         enabled: workflow.enabled,
+        hasRuns: workflow.hasRuns,
       }}
     />
   );

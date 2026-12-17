@@ -1,7 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getWorkflow, saveWorkflow, setWorkflowEnabled } from "@/lib/workflows";
+import {
+  deleteUnusedDraft,
+  getWorkflow,
+  saveWorkflow,
+  setWorkflowEnabled,
+} from "@/lib/workflows";
 import { getFormQuestions } from "@/lib/google/form-metadata";
 import {
   hasCompleteWorkflowFields,
@@ -142,4 +147,17 @@ export async function toggleWorkflow(formData: FormData): Promise<void> {
   }
   if (errorCode) redirect(`/mvp?error=${errorCode}`);
   redirect("/mvp");
+}
+
+export async function deleteCanvas(id: string, confirmed: boolean) {
+  if (confirmed !== true) return { error: "Confirm deletion first." };
+  try {
+    if (await deleteUnusedDraft(id)) return { deleted: true };
+    return {
+      error:
+        "Only paused workflows without run history can be deleted. Refresh to check the workflow.",
+    };
+  } catch {
+    return { error: "Could not delete this draft. Try again." };
+  }
 }
