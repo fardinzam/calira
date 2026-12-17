@@ -1,6 +1,6 @@
 # Calira demo release implementation plan
 
-**Status** — Task 01 verified locally on December 16, 2026. Tasks 02–09 remain pending. Task 10 is optional and deferred until after Friday's demo.
+**Status** — Tasks 01 and 02A verified locally on December 16, 2026. Tasks 02B through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
 
 **Goal** — By Thursday night, December 17, 2026, the owner can sign in, build a workflow from scratch, publish it, submit a Google Form and inspect the real results. Rehearse Friday morning before the December 18 afternoon demo.
 
@@ -98,10 +98,22 @@ Work through the milestones in order. For each behavior change, add the failing 
 
 **Start with** `scripts/google-authorize.ts`, `src/lib/google/auth.ts`, `src/lib/google/form-metadata.ts`, `src/worker/index.ts` and `src/worker/poll-forms.ts`.
 
-- [ ] Check the configured sender, token availability, Forms metadata and Calendar access. If authorization expired, renew the owner's grant using the existing local script. Keep token contents private.
+#### 02A · Verify Google authorization and API access
+
+- [x] Renewed the expired grant after Google returned `invalid_grant`. Verified a fresh access token, both Forms read permissions, owned Calendar event access and Gmail send permission. Next.js and the worker load the same Google settings. The token file is owner-only.
+- [x] Confirmed owner access to the primary calendar and checked the configured sender against its title. Gmail delivery still needs an inbox check in 02B.
+- [x] Read Form metadata and verified response-list access. The two accessible Forms in the active database each have one question. Located the six-question consultation Form in the Milestone 04 acceptance database and validated its saved mapping against current questions. Both database checks were read-only.
+- [x] Ran `node --import tsx --test tests/google-auth-config.test.ts tests/form-metadata.test.ts tests/forms-client.test.ts tests/calendar.test.ts tests/gmail.test.ts`. All 39 tests passed. The worker stayed stopped. No events were created or messages sent.
+
+#### 02B · Verify form ingestion and workflow execution
+
 - [ ] Inspect enabled workflows and queued, running or retrying runs. Use an isolated demo database if unrelated work could execute. A single worker cycle can process **all** eligible runs.
 - [ ] Confirm which calendar, inbox and spreadsheet the owner authorizes for live checks and rehearsal. Use only those destinations throughout. Enable the original consultation workflow, submit one matching and one nonmatching response after enabling and run `npm run worker:once` twice.
-- [ ] Verify one event, one received message and one filtered run with zero action attempts. The second cycle must add nothing. Pause the example before building more workflows on the same Form.
+- [ ] Verify one event, one received message and one filtered run with zero action attempts.
+
+#### 02C · Verify duplicate prevention and recovery
+
+- [ ] Confirm the second cycle adds nothing. Restart the app and worker, check that completed steps remain unchanged and verify pause and resume behavior. Leave the example paused before building more workflows on the same Form.
 
 ### 03 · Make the worker follow the saved steps
 
