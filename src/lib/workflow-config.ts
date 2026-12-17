@@ -35,7 +35,11 @@ export type WorkflowConfig = {
   gmail: { subject: string; body: string };
 };
 
-export type RunConfigSnapshot = { formId: string; config: WorkflowConfig };
+export type SavedConfig = WorkflowConfig | OrderedWorkflowConfig;
+export type RunConfigSnapshot<T extends SavedConfig = WorkflowConfig> = {
+  formId: string;
+  config: T;
+};
 
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -51,6 +55,14 @@ function requiredString(value: unknown, label: string): string {
 
 export function hasCompleteWorkflowFields(value: unknown): boolean {
   const input = record(value);
+  if ("version" in input || "steps" in input) {
+    try {
+      readOrderedConfig(input);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   const selected = record(input.questions);
   const filter = record(input.filter);
   const gmail = record(input.gmail);
@@ -294,4 +306,30 @@ export function bareEmail(value: string): boolean {
     ) &&
     /^[A-Za-z]{2,}$/.test(labels.at(-1)!)
   );
+}
+
+// Translate at read time so a legacy draft or run is never rewritten.
+export function workflowSteps(config: SavedConfig): WorkflowStep[] {
+  if ("version" in config) return readOrderedConfig(config).steps;
+  const q = config.questions;
+  const token = (id: string) => "{{" + id + "}}";
+  const translate = (text: string) =>
+    text.replace(/{{([^{}]+)}}/g, (_, key: keyof typeof q) => token(q[key]));
+  return [
+    { name: "filter", questionId: q.requestType, equals: config.filter.equals },
+    {
+      name: "calendar",
+      calendarId: config.calendarId,
+      title: "Consultation request — " + token(q.name),
+      dateQuestionId: q.requestedDate,
+      timeQuestionId: q.requestedTime,
+      description: token(q.notes),
+    },
+    {
+      name: "gmail",
+      to: token(q.email),
+      subject: translate(config.gmail.subject),
+      body: translate(config.gmail.body),
+    },
+  ];
 }

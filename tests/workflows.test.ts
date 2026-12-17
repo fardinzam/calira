@@ -1,3 +1,7 @@
+import {
+  workflowSteps,
+  validateWorkflowConfig,
+} from "../src/lib/workflow-config";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { Pool } from "pg";
@@ -9,7 +13,7 @@ import {
   setWorkflowEnabled,
   updateWorkflow,
 } from "../src/lib/workflows";
-import { config, metadata } from "./workflow-fixtures";
+import { config, metadata, gmailStep, calendarStep } from "./workflow-fixtures";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error("Missing TEST_DATABASE_URL");
@@ -254,4 +258,48 @@ test("an enabled workflow cannot be changed to an unvalidated draft", async () =
   } finally {
     await db.query("DELETE FROM workflow WHERE id = $1", [saved.id]);
   }
+});
+
+test("complete ordered workflows require metadata and round-trip without changing order", async () => {
+  const input = {
+    name: "Ordered",
+    formId: metadata.formId,
+    config: { version: 2, steps: [gmailStep, calendarStep] },
+  };
+  await assert.rejects(saveWorkflow(input, db), /metadata/i);
+  const saved = await saveWorkflow(input, db, metadata);
+  try {
+    assert.deepEqual((await getWorkflow(saved.id, db))?.config, input.config);
+    await assert.rejects(
+      setWorkflowEnabled(saved.id, true, new Date(), db, {
+        ...metadata,
+        questions: [],
+      }),
+      /question/i,
+    );
+    assert.deepEqual(
+      (await setWorkflowEnabled(saved.id, true, new Date(), db, metadata))
+        .config,
+      input.config,
+    );
+  } finally {
+    await db.query("DELETE FROM workflow WHERE id=$1", [saved.id]);
+  }
+});
+
+test("converts old consultation fields into ordered mappings without editing the source", () => {
+  const legacy = validateWorkflowConfig(config, metadata);
+  assert.ok("questions" in legacy);
+  const steps = workflowSteps(legacy);
+  assert.deepEqual(
+    steps.map((s) => s.name),
+    ["filter", "calendar", "gmail"],
+  );
+  assert.deepEqual(steps[2], {
+    name: "gmail",
+    to: "{{email}}",
+    subject: "Request from {{name}}",
+    body: "We received your {{request}} request for {{date}} at {{time}}.\n{{notes}}",
+  });
+  assert.equal(legacy.gmail.body, config.gmail.body);
 });

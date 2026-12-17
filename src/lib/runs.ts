@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { getDb } from "./db";
-import type { RunConfigSnapshot } from "./workflow-config";
+import type { RunConfigSnapshot, SavedConfig } from "./workflow-config";
 
 export type FormResponse = {
   responseId: string;
@@ -16,7 +16,7 @@ export type Run = {
   createTime: Date;
   lastSubmittedTime: Date;
   answers: Record<string, unknown>;
-  configSnapshot: RunConfigSnapshot | null;
+  configSnapshot: RunConfigSnapshot<SavedConfig> | null;
   state: string;
   createdAt: Date;
 };
@@ -28,7 +28,7 @@ type RunRow = {
   create_time: Date;
   last_submitted_time: Date;
   answers_json: Record<string, unknown>;
-  config_snapshot: RunConfigSnapshot | null;
+  config_snapshot: RunConfigSnapshot<SavedConfig> | null;
   state: string;
   created_at: Date;
 };
@@ -37,7 +37,7 @@ export async function insertRunIfAbsent(
   workflowId: string,
   response: FormResponse,
   db: Pool | PoolClient = getDb(),
-  snapshot: RunConfigSnapshot | null = null,
+  snapshot: RunConfigSnapshot<SavedConfig> | null = null,
 ): Promise<boolean> {
   const result = await db.query(
     `INSERT INTO run (workflow_id, response_id, create_time, last_submitted_time, answers_json, config_snapshot)

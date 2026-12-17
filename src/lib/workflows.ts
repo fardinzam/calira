@@ -4,6 +4,7 @@ import {
   hasCompleteWorkflowFields,
   validateWorkflowConfig,
   type FormMetadata,
+  type SavedConfig,
 } from "./workflow-config";
 
 export type Workflow = {
@@ -65,7 +66,7 @@ function prepareConfig(
   config: unknown,
   formId: string,
   metadata?: FormMetadata,
-): Record<string, unknown> | null {
+): SavedConfig | Record<string, unknown> | null {
   if (metadata) {
     if (metadata.formId !== formId)
       throw new Error("Form metadata does not match Form ID");

@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import { insertRunIfAbsent, type FormResponse } from "../lib/runs";
 import { listEnabledWorkflows } from "../lib/workflows";
-import type { WorkflowConfig } from "../lib/workflow-config";
+import type { SavedConfig } from "../lib/workflow-config";
 
 type FormsClient = {
   listFormResponses(
@@ -16,7 +16,7 @@ type FormsClient = {
 
 type PollRow = {
   form_id: string;
-  config_json: WorkflowConfig | null;
+  config_json: SavedConfig | null;
   enabled: boolean;
   enabled_at: Date | null;
   cursor_at: Date | null;

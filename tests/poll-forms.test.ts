@@ -8,7 +8,12 @@ import {
   updateWorkflow,
 } from "../src/lib/workflows";
 import { pollEnabledWorkflows, pollWorkflow } from "../src/worker/poll-forms";
-import { config, metadataFor } from "./workflow-fixtures";
+import {
+  config,
+  metadataFor,
+  gmailStep,
+  calendarStep,
+} from "./workflow-fixtures";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error("Missing TEST_DATABASE_URL");
@@ -491,5 +496,33 @@ test("changing a disabled workflow's Form leaves the recorded source Form unchan
       config_snapshot: { formId: string };
     }>("SELECT config_snapshot FROM run WHERE workflow_id = $1", [id]);
     assert.equal(stored.rows[0].config_snapshot.formId, "form-test");
+  });
+});
+
+test("reordering a workflow cannot change a queued run", async () => {
+  await withWorkflow(async (id) => {
+    const original = { version: 2, steps: [gmailStep, calendarStep] };
+    const input = { name: "Ordered", formId: "form-test", config: original };
+    await updateWorkflow(id, input, db, metadataFor(input.formId));
+    await pollWorkflow(
+      id,
+      {
+        async listFormResponses() {
+          return { responses: [response("first", 1)] };
+        },
+      },
+      db,
+    );
+    await updateWorkflow(
+      id,
+      { ...input, config: { version: 2, steps: [calendarStep, gmailStep] } },
+      db,
+      metadataFor(input.formId),
+    );
+    const result = await db.query(
+      "SELECT config_snapshot FROM run WHERE workflow_id=$1",
+      [id],
+    );
+    assert.deepEqual(result.rows[0].config_snapshot.config, original);
   });
 });
