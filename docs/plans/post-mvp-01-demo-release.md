@@ -1,6 +1,6 @@
 # Calira demo release implementation plan
 
-**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B is implemented with a physical trackpad check pending. Tasks 05 through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
+**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B is implemented with a physical trackpad check pending. Task 05 passed with synthetic responses and live Google writes on December 17. Tasks 06 through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
 
 **Goal** — By Thursday night, December 17, 2026, the owner can sign in, build a workflow from scratch, publish it, submit a Google Form and inspect the real results. Rehearse Friday morning before the December 18 afternoon demo.
 
@@ -183,10 +183,14 @@ Fit framed the four-step workflow at 77% with Calendar settings open. Dragging G
 
 **Files** — Create `src/lib/google/sheets.ts` and `tests/sheets.test.ts`. Extend the auth scopes, configuration, canvas and worker from 02–04. Cover restart behavior in `tests/execute-runs.test.ts`.
 
-- [ ] Enable the Sheets API for the owner project, request [Sheets write access](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/append) and renew the worker grant. Recheck Forms access.
-- [ ] Add `appendRow(spreadsheetId: string, tab: string, values: string[])` using the existing Google client. Use [RAW values](https://developers.google.com/workspace/sheets/api/reference/rest/v4/ValueInputOption) so answers stay literal. Save the updated range on success.
-- [ ] Test a tab with spaces, a value beginning with `=`, a permission rejection and a timeout. Disable automatic client retries. An interrupted or unconfirmed append stops as uncertain and directs the owner to check the sheet. Never append again automatically.
-- [ ] Verify Forms → Sheets and Forms → Sheets → Gmail with controlled data. Confirm column order, one row per response and no extra row after a restart.
+- [x] Enable the Sheets API for the owner project, request [Sheets write access](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/append) and renew the worker grant. Recheck Forms access.
+- [x] Add `appendRow(spreadsheetId: string, tab: string, values: string[])` using the existing Google client. Use [RAW values](https://developers.google.com/workspace/sheets/api/reference/rest/v4/ValueInputOption) so answers stay literal. Save the updated range on success.
+- [x] Test a tab with spaces, a value beginning with `=`, a permission rejection and a timeout. Disable automatic client retries. An interrupted or unconfirmed append stops as uncertain and directs the owner to check the sheet. Never append again automatically.
+- [x] Verify Forms → Sheets and Forms → Sheets → Gmail with controlled data. Confirm column order, one row per response and no extra row after a restart.
+
+**Verification on December 17** — Confirmed all five permissions on the renewed worker grant and read Form metadata and responses. On a disposable database, supplied two synthetic responses to the poller and used live Sheets and Gmail clients. Forms → Sheets and Forms → Sheets → Gmail each appended one row to a private test sheet. Read both rows back in the configured order, including a literal `=2+2` value. Confirmed one personalized message in the owner's inbox. Polling each response again and running recovery in a new process produced no duplicate rows. No new response was submitted to the owner's Form.
+
+The browser check inserted Sheets between Gmail and Calendar, added and reordered columns, then saved and reloaded the draft. The automated suite passed all 187 tests on a separate database, including rejection, interrupted writes and restart with a missing sender. No new migration or dependency was required.
 
 ### 06 · Show real workflows and runs
 

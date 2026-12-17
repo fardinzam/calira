@@ -879,3 +879,39 @@ test("canvas saves a draft, reorders, publishes and ignores submissions during p
     await db.query("DELETE FROM workflow WHERE id=$1", [id]);
   }
 });
+
+test("Sheets draft reopens with ordered values and publishes before Gmail", async (t) => {
+  t.mock.method(cache, "revalidatePath", () => {});
+  const { saveCanvas } = await actions;
+  const { default: Edit } = await editWorkflowPage;
+  const formId = "sheets-demo";
+  const row = {
+    name: "sheets",
+    spreadsheetId: "abc",
+    tab: "New leads",
+    values: ["{{name}}", "New"],
+  };
+  const config = { version: 2, steps: [row, gmailStep] };
+  const input = { name: "New leads", formId, config };
+  const { id } = await saveCanvas({
+    ...input,
+    saveAs: "draft",
+    config: { version: 2, steps: [{ ...row, values: [""] }] },
+  });
+  assert.ok(id);
+  try {
+    const html = renderToStaticMarkup(
+      await Edit({ params: Promise.resolve({ id }) }),
+    ).split("<dialog")[0];
+    assert.match(html, /Create spreadsheet row/);
+    await withFormApi(formId, ["Consultation"], async () => {
+      assert.equal(
+        (await saveCanvas({ ...input, id, saveAs: "publish" })).enabled,
+        true,
+      );
+    });
+    assert.deepEqual((await getWorkflow(id, db))?.config, config);
+  } finally {
+    await db.query("DELETE FROM workflow WHERE id=$1", [id]);
+  }
+});
