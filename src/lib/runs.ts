@@ -73,3 +73,30 @@ export async function listRuns(db: Pool = getDb()): Promise<Run[]> {
     createdAt: row.created_at,
   }));
 }
+
+// Keep Form answers and saved action settings out of history and activity lists.
+export type RunSummary = Pick<
+  Run,
+  | "id"
+  | "workflowId"
+  | "responseId"
+  | "lastSubmittedTime"
+  | "createdAt"
+  | "state"
+> & {
+  workflowName: string;
+  detectionOnly: boolean;
+  uncertain: boolean;
+};
+export async function listRunSummaries(
+  db: Pool = getDb(),
+): Promise<RunSummary[]> {
+  const result = await db.query<RunSummary>(`
+ SELECT r.id, r.workflow_id AS "workflowId", w.name AS "workflowName",
+ r.response_id AS "responseId", r.last_submitted_time AS "lastSubmittedTime",
+ r.created_at AS "createdAt", r.state, r.config_snapshot IS NULL AS "detectionOnly",
+ EXISTS (SELECT 1 FROM step_run s WHERE s.run_id=r.id AND s.state='uncertain') AS uncertain
+ FROM run r JOIN workflow w ON w.id=r.workflow_id
+ ORDER BY r.created_at DESC, r.last_submitted_time DESC, r.id DESC`);
+  return result.rows;
+}

@@ -17,6 +17,8 @@ export type Workflow = {
   enabledAt: Date | null;
   hasRuns: boolean;
   cursorAt: Date | null;
+  lastCheckedAt: Date | null;
+  lastError: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -30,13 +32,15 @@ type WorkflowRow = {
   enabled_at: Date | null;
   has_runs: boolean;
   cursor_at: Date | null;
+  last_checked_at: Date | null;
+  last_error: string | null;
   created_at: Date;
   updated_at: Date;
 };
 
 const selectWorkflows = `
   SELECT w.id, w.name, w.form_id, w.config_json, w.enabled, w.enabled_at,
-         EXISTS (SELECT 1 FROM run WHERE workflow_id=w.id) AS has_runs, p.cursor_at, w.created_at, w.updated_at
+         EXISTS (SELECT 1 FROM run WHERE workflow_id=w.id) AS has_runs, p.cursor_at, p.last_checked_at,p.last_error,w.created_at, w.updated_at
   FROM workflow w
   JOIN form_poll_state p ON p.workflow_id = w.id
 `;
@@ -51,6 +55,8 @@ function toWorkflow(row: WorkflowRow): Workflow {
     enabledAt: row.enabled_at,
     hasRuns: row.has_runs,
     cursorAt: row.cursor_at,
+    lastCheckedAt: row.last_checked_at,
+    lastError: row.last_error,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -178,6 +184,12 @@ export async function updateWorkflow(
         : input.config === undefined
           ? current.config_json
           : input.config;
+    if (current.form_id !== formId) {
+      await client.query(
+        "UPDATE form_poll_state SET last_checked_at=NULL,last_error=NULL WHERE workflow_id=$1",
+        [id],
+      );
+    }
     const prepared =
       input.config === undefined && !metadata
         ? config

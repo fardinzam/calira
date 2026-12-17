@@ -538,3 +538,25 @@ test("Sheets shows the range and warns when retrying Gmail would append a row", 
   await step(complete, "sheets", "succeeded", { externalId: "Leads!A1" });
   assert.match(await detailHtml(complete), /Updated range:.*Leads!A1/);
 });
+
+test("runs from one poll use submission time before UUID for latest activity", async () => {
+  const { listRunSummaries } = await import("../src/lib/runs");
+  const first = await fixtureRun();
+  const last = await fixtureRun();
+  const older = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+  const newer = "00000000-0000-4000-8000-000000000001";
+  await db.query(
+    `UPDATE run SET created_at=now(),workflow_id=(SELECT workflow_id FROM run WHERE id=$1),
+ id=CASE WHEN id=$1 THEN $3::uuid ELSE $4::uuid END,
+ last_submitted_time=CASE WHEN id=$1 THEN now()-interval '5 minutes' ELSE now() END
+ WHERE id IN ($1,$2)`,
+    [first, last, older, newer],
+  );
+  const rows = (await listRunSummaries(db)).filter((r) =>
+    [older, newer].includes(r.id),
+  );
+  assert.deepEqual(
+    rows.map((r) => r.id),
+    [newer, older],
+  );
+});
