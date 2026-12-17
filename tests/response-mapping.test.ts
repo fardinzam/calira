@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { evaluateFilter, prepareActions } from "../src/lib/response-mapping";
-import type { RunConfigSnapshot } from "../src/lib/workflow-config";
-import { config } from "./workflow-fixtures";
+import type {
+  RunConfigSnapshot,
+  OrderedWorkflowConfig,
+} from "../src/lib/workflow-config";
+import {
+  config,
+  gmailStep,
+  calendarStep,
+  filterStep,
+} from "./workflow-fixtures";
 
 const snapshot = {
   formId: "form-1",
@@ -223,4 +231,55 @@ test("Unicode names and notes remain content, not headers or metadata", () => {
   );
   assert.equal(result.calendar.title, "Consultation request — Zoë 李");
   assert.equal(result.calendar.description, "ありがとう");
+});
+
+function ordered(
+  ...steps: OrderedWorkflowConfig["steps"]
+): RunConfigSnapshot<OrderedWorkflowConfig> {
+  return { formId: "form", config: { version: 2, steps } };
+}
+
+test("two answers suffice for Gmail and a missing sender does not affect Calendar", () => {
+  const short = { email: answer("alex@example.com"), name: answer("Alex") };
+  assert.deepEqual(
+    prepareActions(short, ordered(gmailStep), "me@example.com"),
+    {
+      gmail: {
+        from: "me@example.com",
+        to: "alex@example.com",
+        subject: "Hello Alex",
+        body: "Thank you",
+      },
+    },
+  );
+  const event = prepareActions(
+    answers({ email: undefined }),
+    ordered({ ...calendarStep, description: "For {{name}}" }),
+    "",
+  );
+  assert.equal(event.calendar?.title, "Meet Alex Rivera");
+  assert.equal(event.calendar?.description, "For Alex Rivera");
+  assert.equal(event.gmail, undefined);
+});
+test("a custom filter reads only its own question and never expands answer content twice", () => {
+  const saved = ordered(filterStep, { ...gmailStep, to: "owner@example.com" });
+  assert.equal(
+    evaluateFilter({ request: answer("Consultation") }, saved),
+    "filtered_out",
+  );
+  const result = prepareActions(
+    { request: answer("Other"), name: answer("{{email}}") },
+    saved,
+    "me@example.com",
+  );
+  assert.equal(result.gmail?.subject, "Hello {{email}}");
+  assert.throws(
+    () =>
+      prepareActions(
+        answers({ name: answer("a\nBcc:b@example.com") }),
+        ordered(gmailStep),
+        "me@example.com",
+      ),
+    /subject/i,
+  );
 });

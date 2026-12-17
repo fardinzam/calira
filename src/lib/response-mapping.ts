@@ -1,6 +1,11 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { CalendarEventInput, GmailMessageInput } from "./run-execution";
-import type { RunConfigSnapshot } from "./workflow-config";
+import {
+  bareEmail,
+  workflowSteps,
+  type SavedConfig,
+  type RunConfigSnapshot,
+} from "./workflow-config";
 
 const fields = [
   "name",
@@ -31,7 +36,15 @@ function validTemplate(value: string): boolean {
   return !rest.includes("{{") && !rest.includes("}}");
 }
 
-function checkedSnapshot(value: unknown): RunConfigSnapshot {
+type Snapshot = RunConfigSnapshot<SavedConfig>;
+function checkedSteps(snapshot: Snapshot) {
+  if (!snapshot?.formId?.trim() || !snapshot.config)
+    throw new Error("Saved run configuration is invalid");
+  if (!("version" in snapshot.config)) checkLegacySnapshot(snapshot);
+  return workflowSteps(snapshot.config);
+}
+
+function checkLegacySnapshot(value: unknown) {
   const root = record(value);
   const config = record(root.config);
   const questions = record(config.questions);
@@ -56,7 +69,6 @@ function checkedSnapshot(value: unknown): RunConfigSnapshot {
   ) {
     throw new Error("Saved run configuration is invalid");
   }
-  return value as RunConfigSnapshot;
 }
 
 function answerText(
@@ -81,94 +93,8 @@ function answerText(
   return trim ? text.trim() : text;
 }
 
-function bareEmail(value: string): boolean {
-  if (value.length > 254 || /[\r\n\s,;<>():\u0000-\u001f]/.test(value))
-    return false;
-  const pieces = value.split("@");
-  if (pieces.length !== 2) return false;
-  const [local, domain] = pieces;
-  if (
-    !local ||
-    local.length > 64 ||
-    local.startsWith(".") ||
-    local.endsWith(".") ||
-    local.includes("..")
-  )
-    return false;
-  if (!/^[A-Za-z0-9._%+-]+$/.test(local)) return false;
-  const labels = domain.split(".");
-  return (
-    labels.length >= 2 &&
-    labels.every(
-      (label) =>
-        label.length <= 63 &&
-        /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label),
-    ) &&
-    /^[A-Za-z]{2,}$/.test(labels.at(-1)!)
-  );
-}
-
-function render(template: string, values: Record<string, string>): string {
-  return template.replace(
-    /{{([^{}]+)}}/g,
-    (_match, key: string) => values[key],
-  );
-}
-
-export function evaluateFilter(
-  answers: Record<string, unknown>,
-  snapshot: RunConfigSnapshot,
-): "matched" | "filtered_out" {
-  const saved = checkedSnapshot(snapshot);
-  const requestType = answerText(
-    record(answers),
-    saved.config.questions.requestType,
-    "Request type",
-    false,
-    false,
-  );
-  return requestType === saved.config.filter.equals
-    ? "matched"
-    : "filtered_out";
-}
-
-export function prepareActions(
-  answers: Record<string, unknown>,
-  snapshot: RunConfigSnapshot,
-  senderEmail: string,
-): { calendar: Omit<CalendarEventInput, "eventId">; gmail: GmailMessageInput } {
-  const saved = checkedSnapshot(snapshot);
-  const source = record(answers);
-  if (evaluateFilter(source, saved) !== "matched")
-    throw new Error("Response does not match Filter");
-  const selected = saved.config.questions;
-  const name = answerText(source, selected.name, "Name");
-  if (/[\r\n]/.test(name)) throw new Error("Name answer is invalid");
-  const email = answerText(source, selected.email, "Email");
-  if (!bareEmail(email)) throw new Error("Email answer is invalid");
-  if (!bareEmail(senderEmail)) throw new Error("Sender address is invalid");
-  const requestType = answerText(
-    source,
-    selected.requestType,
-    "Request type",
-    false,
-    false,
-  );
-  const requestedDate = answerText(
-    source,
-    selected.requestedDate,
-    "Requested date",
-    false,
-    false,
-  );
-  const requestedTime = answerText(
-    source,
-    selected.requestedTime,
-    "Requested time",
-    false,
-    false,
-  );
-  const notes = answerText(source, selected.notes, "Notes", true);
+function eventTimes(requestedDate: string, requestedTime: string) {
+  const timeZone = "America/Los_Angeles" as const;
   let start: Temporal.ZonedDateTime;
   let end: Temporal.ZonedDateTime;
   try {
@@ -182,7 +108,7 @@ export function prepareActions(
       `${requestedDate}T${requestedTime}:00`,
       { overflow: "reject" },
     );
-    start = plain.toZonedDateTime(saved.config.timeZone, {
+    start = plain.toZonedDateTime(timeZone, {
       disambiguation: "reject",
     });
     end = start.add({ minutes: 60 });
@@ -190,21 +116,101 @@ export function prepareActions(
   } catch {
     throw new Error("Requested date or time is invalid");
   }
-  const values = { name, requestType, requestedDate, requestedTime, notes };
-  const subject = render(saved.config.gmail.subject, values);
-  const body = render(saved.config.gmail.body, values);
-  if (!subject.trim() || /[\r\n]/.test(subject))
-    throw new Error("Gmail subject is invalid");
-  if (!body.trim()) throw new Error("Gmail body is invalid");
+
   return {
-    calendar: {
-      calendarId: saved.config.calendarId,
-      title: `Consultation request — ${name}`,
-      description: notes,
-      startDateTime: start.toString({ timeZoneName: "never" }),
-      endDateTime: end.toString({ timeZoneName: "never" }),
-      timeZone: saved.config.timeZone,
-    },
-    gmail: { from: senderEmail, to: email, subject, body },
+    startDateTime: start.toString({ timeZoneName: "never" }),
+    endDateTime: end.toString({ timeZoneName: "never" }),
+    timeZone,
   };
+}
+
+export function evaluateFilter(
+  answers: Record<string, unknown>,
+  snapshot: Snapshot,
+): "matched" | "filtered_out" {
+  const first = checkedSteps(snapshot)[0];
+  if (first.name !== "filter") return "matched";
+  const value = answerText(
+    record(answers),
+    first.questionId,
+    "Request type",
+    false,
+    false,
+  );
+  return value === first.equals ? "matched" : "filtered_out";
+}
+
+type Actions = {
+  calendar: Omit<CalendarEventInput, "eventId">;
+  gmail: GmailMessageInput;
+};
+
+export function prepareActions(
+  answers: Record<string, unknown>,
+  snapshot: RunConfigSnapshot<
+    import("./workflow-config").OrderedWorkflowConfig
+  >,
+  senderEmail: string,
+): Partial<Actions>;
+export function prepareActions(
+  answers: Record<string, unknown>,
+  snapshot: RunConfigSnapshot,
+  senderEmail: string,
+): Actions;
+export function prepareActions(
+  answers: Record<string, unknown>,
+  snapshot: Snapshot,
+  senderEmail: string,
+): Partial<Actions> {
+  if (evaluateFilter(answers, snapshot) !== "matched")
+    throw new Error("Response does not match Filter");
+  const source = record(answers);
+  const optionalNotes =
+    "questions" in snapshot.config
+      ? snapshot.config.questions.notes
+      : undefined;
+  const render = (template: string) =>
+    template.replace(/{{([^{}]+)}}/g, (_, id: string) =>
+      answerText(source, id, "Mapped", id === optionalNotes),
+    );
+  const actions: Partial<Actions> = {};
+  for (const step of checkedSteps(snapshot)) {
+    if (step.name === "gmail") {
+      const to = render(step.to),
+        subject = render(step.subject),
+        body = render(step.body);
+      if (!bareEmail(to)) throw new Error("Email answer is invalid");
+      if (!bareEmail(senderEmail)) throw new Error("Sender address is invalid");
+      if (!subject.trim() || /[\r\n]/.test(subject))
+        throw new Error("Gmail subject is invalid");
+      if (!body.trim()) throw new Error("Gmail body is invalid");
+      actions.gmail = { from: senderEmail, to, subject, body };
+    }
+    if (step.name === "calendar") {
+      const title = render(step.title);
+      if (!title.trim() || /[\r\n]/.test(title))
+        throw new Error("Event title is invalid");
+      const date = answerText(
+        source,
+        step.dateQuestionId,
+        "Requested date",
+        false,
+        false,
+      );
+      const time = answerText(
+        source,
+        step.timeQuestionId,
+        "Requested time",
+        false,
+        false,
+      );
+      actions.calendar = {
+        calendarId: step.calendarId,
+        title,
+        description: render(step.description),
+        ...eventTimes(date, time),
+      };
+    }
+  }
+  return actions;
 }
