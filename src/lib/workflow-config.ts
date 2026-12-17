@@ -191,6 +191,13 @@ export type WorkflowStep =
 
 export type OrderedWorkflowConfig = { version: 2; steps: WorkflowStep[] };
 
+export function compatibleQuestion(q: FormQuestion, type?: "date" | "time") {
+  if (type === "date")
+    return q.type === "date" && !!q.hasYear && !q.includeTime;
+  if (type === "time") return q.type === "time" && !q.duration;
+  return q.type !== "unsupported";
+}
+
 // Stored snapshots use the same checks without fetching current Form metadata.
 export function readOrderedConfig(
   value: unknown,
@@ -208,13 +215,7 @@ export function readOrderedConfig(
   function question(id: string, type?: "date" | "time") {
     if (!form) return;
     const q = form.questions.find((item) => item.id === id);
-    if (
-      !q ||
-      q.type === "unsupported" ||
-      (type && q.type !== type) ||
-      (type === "date" && (!q.hasYear || q.includeTime)) ||
-      (type === "time" && q.duration)
-    )
+    if (!q || !compatibleQuestion(q, type))
       throw new Error("Missing or incompatible Form question");
   }
   function template(text: string) {

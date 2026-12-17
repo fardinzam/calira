@@ -28,6 +28,8 @@ import {
   readOrderedConfig,
   type WorkflowConfig,
   type FormMetadata,
+  compatibleQuestion,
+  bareEmail,
 } from "@/lib/workflow-config";
 import { toggleWorkflow, loadBuilderForm } from "./actions";
 type EditableWorkflow = {
@@ -92,14 +94,6 @@ type Step = {
 
 const operations: Operation[] = [
   {
-    key: "sheets-new-row",
-    app: "Google Sheets",
-    name: "New row",
-    kind: "Trigger",
-    description: "Start when a row is added",
-    fields: [],
-  },
-  {
     key: "forms-new-response",
     app: "Google Forms",
     name: "New response",
@@ -107,14 +101,7 @@ const operations: Operation[] = [
     description: "Start when a form is submitted",
     fields: [],
   },
-  {
-    key: "stripe-new-payment",
-    app: "Stripe",
-    name: "New payment",
-    kind: "Trigger",
-    description: "Start after a payment succeeds",
-    fields: [],
-  },
+
   {
     key: "filter",
     app: "Calira",
@@ -125,37 +112,12 @@ const operations: Operation[] = [
       {
         key: "questionId",
         label: "Value to check",
-        placeholder: "Choose data from an earlier step",
+        placeholder: "Choose a question",
       },
       { key: "equals", label: "Equals", placeholder: "Ready" },
     ],
   },
-  {
-    key: "notion-create-page",
-    app: "Notion",
-    name: "Create page",
-    kind: "Action",
-    description: "Add a page to a database",
-    fields: [
-      { key: "database", label: "Database", placeholder: "Projects" },
-      {
-        key: "title",
-        label: "Page title",
-        placeholder: "Map a title from an earlier step",
-      },
-    ],
-  },
-  {
-    key: "slack-send-message",
-    app: "Slack",
-    name: "Send message",
-    kind: "Action",
-    description: "Post to a channel",
-    fields: [
-      { key: "channel", label: "Channel", placeholder: "#team-updates" },
-      { key: "message", label: "Message", placeholder: "Write a message" },
-    ],
-  },
+
   {
     key: "gmail",
     app: "Gmail",
@@ -173,24 +135,24 @@ const operations: Operation[] = [
     app: "Google Calendar",
     name: "Create event",
     kind: "Action",
-    description: "Add an event to a calendar",
+    description: "60 minutes · America/Los_Angeles",
     fields: [
       { key: "title", label: "Event title", placeholder: "Event title" },
-      { key: "start", label: "Start time", placeholder: "Date and time" },
-    ],
-  },
-  {
-    key: "sheets-create-row",
-    app: "Google Sheets",
-    name: "Create row",
-    kind: "Action",
-    description: "Add a row to a spreadsheet",
-    fields: [
-      { key: "sheet", label: "Spreadsheet", placeholder: "Spreadsheet name" },
+      { key: "calendarId", label: "Calendar ID", placeholder: "primary" },
       {
-        key: "value",
-        label: "Row value",
-        placeholder: "Map data from an earlier step",
+        key: "dateQuestionId",
+        label: "Date question",
+        placeholder: "Choose a date",
+      },
+      {
+        key: "timeQuestionId",
+        label: "Time question",
+        placeholder: "Choose a time",
+      },
+      {
+        key: "description",
+        label: "Description",
+        placeholder: "Optional event details",
       },
     ],
   },
@@ -222,12 +184,8 @@ function initialEditor(workflow?: EditableWorkflow): EditorState {
 }
 
 const marks: Record<string, [string, string]> = {
-  "Google Sheets": ["S", "bg-[#188038] text-white"],
   "Google Forms": ["F", "bg-[#7248b9] text-white"],
-  Stripe: ["S", "bg-[#635bff] text-white"],
   Calira: ["◇", "bg-[#e9edda] text-[#4c5420]"],
-  Notion: ["N", "bg-[#211b22] text-white"],
-  Slack: ["#", "bg-[#4a154b] text-white"],
   Gmail: ["M", "bg-[#fbe9e7] text-[#a63328]"],
   "Google Calendar": ["31", "bg-[#e7efff] text-[#2760b5]"],
 };
@@ -327,17 +285,44 @@ export default function WorkflowBuilder({
       cancelled = true;
     };
   }, [request]);
+  function fieldError(step: Step, key: string) {
+    const value = step.values[key]?.trim() ?? "";
+    if (!value) return key === "description" ? "" : "This field is required.";
+    if (key.endsWith("Id") && key !== "calendarId") {
+      const type =
+        key === "dateQuestionId"
+          ? "date"
+          : key === "timeQuestionId"
+            ? "time"
+            : undefined;
+      return questions.some(
+        (q) => q.id === value && compatibleQuestion(q, type),
+      )
+        ? ""
+        : "Choose a compatible Form question.";
+    }
+    if (key === "equals" || key === "calendarId") return "";
+    const rest = value.replace(/\{\{([^{}]+)\}\}/g, (token, id) =>
+      questions.some((q) => q.id === id) ? "" : token,
+    );
+    if (rest.includes("{{") || rest.includes("}}"))
+      return "Replace the missing or invalid Form answer.";
+    if (key === "to" && !bareEmail(value) && !/^\{\{[^{}]+\}\}$/.test(value))
+      return "Choose one email question or type one address.";
+    return "";
+  }
   function stepReady(step: Step) {
     if (step.operationKey === "forms-new-response") return questions.length > 0;
-    return operationFor(step).fields.every(({ key }) => {
-      const value = step.values[key]?.trim();
-      return (
-        value &&
-        [...value.matchAll(/\{\{([^{}]+)\}\}/g)].every(([, id]) =>
-          questions.some((q) => q.id === id),
-        )
-      );
-    });
+    return operationFor(step).fields.every(({ key }) => !fieldError(step, key));
+  }
+  const firstAction = steps[1]?.operationKey === "filter" ? 2 : 1;
+  function choices(index: number) {
+    return operations.filter(
+      (op) =>
+        op.kind !== "Trigger" &&
+        !steps.some((step) => step.operationKey === op.key) &&
+        (op.key === "filter" ? index === 1 : index >= firstAction),
+    );
   }
   const readyCount = steps.filter((step) => stepReady(step)).length;
 
@@ -389,33 +374,24 @@ export default function WorkflowBuilder({
   }
 
   function addOperation(operation: Operation) {
+    if (!choices(insertIndex).includes(operation)) return;
     const step: Step = {
       id: crypto.randomUUID(),
       operationKey: operation.key,
-      values: {},
+      values: operation.key === "calendar" ? { calendarId: "primary" } : {},
     };
-    if (operation.kind === "Trigger") {
-      commit(`Changed trigger to ${operation.app}: ${operation.name}`, {
-        ...editor,
-        steps: [step, ...steps.slice(1)],
-      });
-    } else {
-      const next = [...steps];
-      next.splice(Math.max(1, Math.min(insertIndex, next.length)), 0, step);
-      commit(`Added ${operation.app}: ${operation.name}`, {
-        ...editor,
-        steps: next,
-      });
-    }
+    const next = [...steps];
+    next.splice(insertIndex, 0, step);
+    commit("Added " + operation.name, { ...editor, steps: next });
     setModalOpen(false);
-    setSelectedId(null);
+    setSelectedId(step.id);
   }
 
   function moveStep(id: string, destination: number) {
     const origin = steps.findIndex((step) => step.id === id);
     if (
-      origin < 1 ||
-      destination < 1 ||
+      origin < firstAction ||
+      destination < firstAction ||
       destination >= steps.length ||
       origin === destination
     )
@@ -460,12 +436,10 @@ export default function WorkflowBuilder({
     { key: "status", label: "Status", icon: Pulse },
     { key: "settings", label: "Settings", icon: GearSix },
   ] as const;
-  const modalOperations = operations.filter(
-    (operation) =>
-      operation.kind !== "Trigger" &&
-      `${operation.app} ${operation.name}`
-        .toLowerCase()
-        .includes(modalSearch.toLowerCase()),
+  const modalOperations = choices(insertIndex).filter((operation) =>
+    `${operation.app} ${operation.name}`
+      .toLowerCase()
+      .includes(modalSearch.toLowerCase()),
   );
   const searchedSteps = steps
     .map((step, index) => ({ step, index }))
@@ -870,7 +844,7 @@ export default function WorkflowBuilder({
                   key={step.id}
                   className="w-full"
                   onDragOver={(event) => {
-                    if (index > 0) event.preventDefault();
+                    if (index >= firstAction) event.preventDefault();
                   }}
                   onDrop={(event) => {
                     event.preventDefault();
@@ -879,7 +853,7 @@ export default function WorkflowBuilder({
                 >
                   <button
                     type="button"
-                    draggable={index > 0}
+                    draggable={index >= firstAction && !workflow?.enabled}
                     onDragStart={(event) =>
                       event.dataTransfer.setData("text/plain", step.id)
                     }
@@ -891,7 +865,7 @@ export default function WorkflowBuilder({
                     className={`flex w-full items-center gap-4 rounded-lg border bg-[#fffdf9] p-4 text-left shadow-[0_2px_10px_rgb(33_27_34_/_5%)] sm:p-5 ${selected ? "border-[#626A2A] ring-2 ring-[#d8dfbd]" : "border-[#d9d2c8] hover:border-[#aeb985]"} ${focus}`}
                   >
                     <span className="text-[#a39a9b]">
-                      {index > 0 ? (
+                      {index >= firstAction ? (
                         <DotsSixVertical size={19} aria-hidden="true" />
                       ) : (
                         <span className="block w-[19px]" />
@@ -928,21 +902,23 @@ export default function WorkflowBuilder({
                   </button>
                   <div className="flex flex-col items-center">
                     <span className="h-5 w-px bg-[#aeb985]" />
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        openAdd(index + 1);
-                      }}
-                      aria-label={
-                        index === steps.length - 1
-                          ? "Add step at end"
-                          : `Add step after ${operation.name}`
-                      }
-                      className={`flex size-7 items-center justify-center rounded-full border border-[#aeb985] bg-[#fffdf9] text-[#626A2A] hover:bg-[#e9edda] ${focus}`}
-                    >
-                      <Plus size={15} aria-hidden="true" />
-                    </button>
+                    {choices(index + 1).length > 0 && !workflow?.enabled && (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openAdd(index + 1);
+                        }}
+                        aria-label={
+                          index === steps.length - 1
+                            ? "Add step at end"
+                            : `Add step after ${operation.name}`
+                        }
+                        className={`flex size-7 items-center justify-center rounded-full border border-[#aeb985] bg-[#fffdf9] text-[#626A2A] hover:bg-[#e9edda] ${focus}`}
+                      >
+                        <Plus size={15} aria-hidden="true" />
+                      </button>
+                    )}
                     {index < steps.length - 1 && (
                       <span className="h-5 w-px bg-[#aeb985]" />
                     )}
@@ -1052,50 +1028,114 @@ export default function WorkflowBuilder({
               ) : (
                 <div className="mt-6 space-y-5">
                   <h3 className="text-sm font-medium">Inputs</h3>
-                  {selectedOperation.fields.map((field) => (
-                    <div key={field.key}>
-                      <label
-                        htmlFor={`${selectedStep.id}-${field.key}`}
-                        className="block text-sm font-medium"
-                      >
-                        {field.label} <span className="text-[#9e481f]">*</span>
-                      </label>
-                      <input
-                        id={`${selectedStep.id}-${field.key}`}
-                        value={selectedStep.values[field.key] ?? ""}
-                        onChange={(event) =>
-                          setField(field.key, event.target.value)
-                        }
-                        placeholder={field.placeholder}
-                        className={`mt-2 w-full rounded-md border border-[#d9d2c8] bg-white px-3 py-2.5 text-sm outline-none placeholder:text-[#a1999c] ${focus}`}
-                      />
-                      {questions.length > 0 && (
-                        <label className="mt-2 block">
-                          <span className="sr-only">
-                            Insert data into {field.label}
-                          </span>
-                          <select
-                            value=""
-                            onChange={(event) => {
-                              if (event.target.value)
-                                setField(
-                                  field.key,
-                                  `${selectedStep.values[field.key] ?? ""}${selectedStep.values[field.key] ? " " : ""}${event.target.value}`,
-                                );
-                            }}
-                            className={`w-full rounded-md border border-[#e8e2da] bg-[#f3f0ea] px-2 py-2 text-xs text-[#625b65] ${focus}`}
+                  {selectedOperation.fields.map(
+                    ({ key, label, placeholder }) => {
+                      const value = selectedStep.values[key] ?? "";
+                      const id = selectedStep.id + "-" + key;
+                      const select =
+                        key === "questionId" ||
+                        key === "dateQuestionId" ||
+                        key === "timeQuestionId";
+                      const type =
+                        key === "dateQuestionId"
+                          ? "date"
+                          : key === "timeQuestionId"
+                            ? "time"
+                            : undefined;
+                      const options = questions.filter((q) =>
+                        compatibleQuestion(q, type),
+                      );
+                      const error = fieldError(selectedStep, key);
+                      const props = {
+                        id,
+                        value,
+                        placeholder,
+                        disabled: workflow?.enabled,
+                        className: `mt-2 w-full rounded-md border border-[#d9d2c8] bg-white px-3 py-2.5 text-sm ${focus}`,
+                        onChange: (
+                          event: React.ChangeEvent<
+                            | HTMLInputElement
+                            | HTMLTextAreaElement
+                            | HTMLSelectElement
+                          >,
+                        ) => setField(key, event.target.value),
+                      };
+                      return (
+                        <div key={key}>
+                          <label
+                            htmlFor={id}
+                            className="block text-sm font-medium"
                           >
-                            <option value="">Insert Form answer</option>
-                            {questions.map((q) => (
-                              <option key={q.id} value={"{{" + q.id + "}}"}>
-                                {q.title}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-                    </div>
-                  ))}
+                            {label}
+                            {key !== "description" && (
+                              <span className="text-[#9e481f]"> *</span>
+                            )}
+                          </label>
+                          {select ? (
+                            <select {...props}>
+                              <option value="">{placeholder}</option>
+                              {value &&
+                                !options.some((q) => q.id === value) && (
+                                  <option value={value}>
+                                    Question unavailable
+                                  </option>
+                                )}
+                              {options.map((q) => (
+                                <option key={q.id} value={q.id}>
+                                  {q.title}
+                                </option>
+                              ))}
+                            </select>
+                          ) : key === "body" || key === "description" ? (
+                            <textarea {...props} rows={4} />
+                          ) : (
+                            <input {...props} />
+                          )}
+                          {error && value && !loading && (
+                            <p className="mt-1 text-xs text-[#9e481f]">
+                              {error}
+                            </p>
+                          )}
+                          {!select &&
+                            key !== "calendarId" &&
+                            key !== "equals" &&
+                            questions.length > 0 && (
+                              <select
+                                aria-label={"Insert data into " + label}
+                                disabled={workflow?.enabled}
+                                value=""
+                                className={`mt-2 w-full rounded-md bg-[#f3f0ea] p-2 text-xs ${focus}`}
+                                onChange={(event) => {
+                                  if (event.target.value)
+                                    setField(
+                                      key,
+                                      (key === "to" ? "" : value) +
+                                        event.target.value,
+                                    );
+                                }}
+                              >
+                                <option value="">Insert Form answer</option>
+                                {questions.map((q) => (
+                                  <option key={q.id} value={"{{" + q.id + "}}"}>
+                                    {q.title}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          {value.includes("{{") && !error && (
+                            <p className="mt-1 text-xs break-words text-[#625b65]">
+                              {value.replace(
+                                /\{\{([^{}]+)\}\}/g,
+                                (_, id) =>
+                                  questions.find((q) => q.id === id)?.title ??
+                                  "",
+                              )}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    },
+                  )}
                 </div>
               )}
               {!stepReady(selectedStep) && (
@@ -1105,7 +1145,7 @@ export default function WorkflowBuilder({
                     className="mt-0.5 shrink-0"
                     aria-hidden="true"
                   />
-                  Fill every input and use data from earlier steps only.
+                  Load Form questions and complete the required inputs.
                 </p>
               )}
               {selectedIndex > 0 && (
@@ -1117,7 +1157,7 @@ export default function WorkflowBuilder({
                     <button
                       type="button"
                       onClick={() => moveStep(selectedId!, selectedIndex - 1)}
-                      disabled={selectedIndex <= 1}
+                      disabled={selectedIndex <= firstAction}
                       className={`inline-flex items-center gap-1 rounded-md border border-[#e8e2da] px-3 py-2 text-xs hover:bg-[#f3f0ea] disabled:opacity-40 ${focus}`}
                     >
                       <ArrowUp size={15} aria-hidden="true" />
@@ -1126,7 +1166,10 @@ export default function WorkflowBuilder({
                     <button
                       type="button"
                       onClick={() => moveStep(selectedId!, selectedIndex + 1)}
-                      disabled={selectedIndex >= steps.length - 1}
+                      disabled={
+                        selectedIndex < firstAction ||
+                        selectedIndex >= steps.length - 1
+                      }
                       className={`inline-flex items-center gap-1 rounded-md border border-[#e8e2da] px-3 py-2 text-xs hover:bg-[#f3f0ea] disabled:opacity-40 ${focus}`}
                     >
                       <ArrowDown size={15} aria-hidden="true" />
@@ -1170,7 +1213,7 @@ export default function WorkflowBuilder({
               Add a step
             </h2>
             <p className="mt-1 text-sm text-[#625b65]">
-              Choose one of Calira&apos;s preview operations.
+              Choose an available step for this position.
             </p>
           </div>
           <button
