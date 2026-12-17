@@ -1,6 +1,19 @@
 import Link from "next/link";
 import type { Run } from "@/lib/runs";
 
+const timeFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "America/Los_Angeles",
+  timeZoneName: "short",
+});
+export function RunTime({ date }: { date: Date }) {
+  return <time dateTime={date.toISOString()}>{timeFormat.format(date)}</time>;
+}
+
 export default function RunList({ runs }: { runs: Run[] }) {
   if (runs.length === 0) {
     return (

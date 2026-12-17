@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { listWorkflows } from "@/lib/workflows";
+import { listRunSummaries, type RunSummary } from "@/lib/runs";
+import { readOrderedConfig } from "@/lib/workflow-config";
+import { RunTime } from "../runs/run-list";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -15,27 +19,21 @@ import {
 
 export const metadata: Metadata = { title: "Workspace — Calira" };
 
-const workflows = [
+const templates = [
   {
     name: "Payment follow-up",
     purpose: "Record a payment and send a customer update",
     apps: ["Stripe", "Google Sheets", "Gmail"],
-    status: "Active",
-    lastRun: "10:42 AM",
   },
   {
     name: "New request handoff",
     purpose: "Turn a response into a task and team message",
     apps: ["Google Forms", "Notion", "Slack"],
-    status: "Active",
-    lastRun: "9:18 AM",
   },
   {
     name: "Calendar planning",
     purpose: "Create an event from a new planning row",
     apps: ["Google Sheets", "Google Calendar"],
-    status: "Draft",
-    lastRun: "—",
   },
 ];
 
@@ -61,6 +59,7 @@ const activity = [
 ];
 
 const appStyle: Record<string, [string, string]> = {
+  Filter: ["◇", "bg-[#e9edda] text-[#4c5420]"],
   Stripe: ["S", "bg-[#635bff] text-white"],
   "Google Sheets": ["S", "bg-[#188038] text-white"],
   Gmail: ["M", "bg-[#fbe9e7] text-[#a63328]"],
@@ -121,7 +120,7 @@ function TemplatesView() {
         Starting points for routine work across your apps.
       </p>
       <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {workflows.map((workflow) => (
+        {templates.map((workflow) => (
           <article
             key={workflow.name}
             className="rounded-lg border border-[#e8e2da] bg-white p-5"
@@ -142,12 +141,36 @@ function TemplatesView() {
   );
 }
 
+const appNames = {
+  gmail: "Gmail",
+  calendar: "Google Calendar",
+  sheets: "Google Sheets",
+  filter: "Filter",
+};
+function workflowApps(config: Record<string, unknown> | null) {
+  if (!config) return ["Google Forms"];
+  if (!("version" in config))
+    return ["Google Forms", "Filter", "Google Calendar", "Gmail"];
+  const steps = readOrderedConfig(config, undefined, true).steps;
+  return ["Google Forms", ...steps.map((step) => appNames[step.name])];
+}
+
 export default async function Home({
   searchParams,
 }: {
   searchParams: Promise<{ view?: string }>;
 }) {
   const { view } = await searchParams;
+  const dashboard =
+    view === "connections" || view === "templates"
+      ? null
+      : await Promise.all([listWorkflows(), listRunSummaries()]).catch(
+          () => null,
+        );
+  const [workflows, runs] = dashboard ?? [[], []];
+  const latest = new Map<string, RunSummary>();
+  for (const run of runs)
+    if (!latest.has(run.workflowId)) latest.set(run.workflowId, run);
   return (
     <main className="min-h-svh bg-[#fffdf9] text-[#211b22]">
       <div className="mx-auto flex min-h-svh max-w-[1600px] flex-col lg:flex-row">
@@ -224,6 +247,10 @@ export default async function Home({
             <ConnectionsView />
           ) : view === "templates" ? (
             <TemplatesView />
+          ) : !dashboard ? (
+            <p role="alert" className="m-8 text-sm text-[#9e481f]">
+              The workspace is unavailable. Refresh to try again.
+            </p>
           ) : (
             <div className="mx-auto max-w-[1260px] px-5 pb-20 pt-8 sm:px-8 lg:px-10 lg:pt-10">
               <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_330px] xl:gap-9">
@@ -253,54 +280,80 @@ export default async function Home({
                       <span>{workflows.length} total</span>
                     </div>
                     <div className="divide-y divide-[#e8e2da]">
-                      {workflows.map((workflow) => (
-                        <article
-                          key={workflow.name}
-                          className="grid gap-3 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_100px] sm:items-center"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2.5">
-                              <h2 className="font-medium tracking-[-0.015em]">
-                                {workflow.name}
-                              </h2>
-                              <span
-                                className={`rounded px-2 py-0.5 text-[11px] font-medium ${workflow.status === "Active" ? "bg-[#e9edda] text-[#3c4320]" : "bg-[#f3f0ea] text-[#625b65]"}`}
-                              >
-                                {workflow.status}
-                              </span>
-                            </div>
-                            <p className="mt-1 text-sm leading-5 text-[#625b65]">
-                              {workflow.purpose}
-                            </p>
-                            <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                              {workflow.apps.map((app, index) => (
+                      {!workflows.length && (
+                        <p className="p-6 text-sm text-[#625b65]">
+                          No workflows saved yet. Create a workflow to get
+                          started.
+                        </p>
+                      )}
+                      {workflows.map((workflow) => {
+                        const status = workflow.enabled
+                          ? "Active"
+                          : workflow.enabledAt
+                            ? "Paused"
+                            : "Draft";
+                        const apps = workflowApps(workflow.config);
+                        const last = latest.get(workflow.id);
+                        return (
+                          <article
+                            key={workflow.id}
+                            className="relative grid gap-3 px-5 py-5 hover:bg-[#faf8f4] sm:grid-cols-[minmax(0,1fr)_145px] sm:items-center"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2.5">
+                                <h2 className="min-w-0 font-medium tracking-[-0.015em] break-words">
+                                  <Link
+                                    href={`/workflows/${workflow.id}`}
+                                    className={`after:absolute after:inset-0 ${focus}`}
+                                  >
+                                    {workflow.name}
+                                  </Link>
+                                </h2>
                                 <span
-                                  key={app}
-                                  className="flex items-center gap-1.5"
+                                  className={`rounded px-2 py-0.5 text-[11px] font-medium ${workflow.enabled ? "bg-[#e9edda] text-[#3c4320]" : "bg-[#f3f0ea] text-[#625b65]"}`}
                                 >
-                                  {index > 0 && (
-                                    <ArrowRight
-                                      size={13}
-                                      className="text-[#817781]"
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                  <AppMark name={app} />
+                                  {status}
                                 </span>
-                              ))}
-                              <span className="ml-2 text-xs text-[#817781]">
-                                {workflow.apps.join(" → ")}
-                              </span>
+                              </div>
+                              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                                {apps.map((app, index) => (
+                                  <span
+                                    key={app}
+                                    className="flex items-center gap-1.5"
+                                  >
+                                    {index > 0 && (
+                                      <ArrowRight
+                                        size={13}
+                                        className="text-[#817781]"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <AppMark name={app} />
+                                  </span>
+                                ))}
+                                <span className="ml-2 text-xs text-[#817781]">
+                                  {apps.join(" → ")}
+                                </span>
+                              </div>
                             </div>
-                          </div>
-                          <p className="text-xs leading-5 text-[#817781] sm:text-right">
-                            <span className="block text-[#625b65] sm:mb-1">
-                              Last run
-                            </span>
-                            {workflow.lastRun}
-                          </p>
-                        </article>
-                      ))}
+                            <div className="text-xs leading-5 text-[#817781] sm:text-right">
+                              <span className="block text-[#625b65]">
+                                Last run
+                              </span>
+                              {last ? (
+                                <Link
+                                  className={`relative text-[#4c5420] hover:underline ${focus}`}
+                                  href={`/runs/${last.id}`}
+                                >
+                                  <RunTime date={last.createdAt} />
+                                </Link>
+                              ) : (
+                                "No runs yet"
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
                     </div>
                   </div>
                 </section>
