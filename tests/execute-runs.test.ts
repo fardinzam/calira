@@ -1379,3 +1379,78 @@ test("Sheets runs in order and skips confirmed rows after restart", async () => 
     }
   });
 });
+
+test("Sheets stops on rejection, timeout or interrupted append without repeating writes", async () => {
+  await withSchema(async (db) => {
+    for (const outcome of ["rejected", "timeout", "interrupted"]) {
+      const { runId } = await queued(db, { steps: [row, gmailStep] });
+      if (outcome === "interrupted") {
+        await claimNextRun(db);
+        await db.query(
+          "UPDATE step_run SET state='running',attempt_count=1 WHERE run_id=$1 AND step_name='sheets'",
+          [runId],
+        );
+      }
+      let attempts = 0;
+      const run = () =>
+        executePendingRuns(
+          { lookupEvent: unexpectedLookup, insertEvent: unexpectedLookup },
+          { sendMessage: unexpectedLookup },
+          db,
+          () => "owner@example.com",
+          {
+            async appendRow() {
+              attempts++;
+              if (outcome === "timeout") throw new Error("timeout");
+              return {
+                ok: false,
+                certainty: "rejected",
+                code: "sheets_rejected",
+                message: "Rejected",
+              };
+            },
+          },
+        );
+      await run();
+      await run();
+      const detail = await getRunDetail(runId, db);
+      assert.equal(
+        detail?.steps[0].state,
+        outcome === "rejected" ? "failed" : "uncertain",
+      );
+      assert.equal(detail?.steps[1].state, "skipped");
+      assert.equal(attempts, outcome === "interrupted" ? 0 : 1);
+      assert.equal(detail?.gmailRetry, "none");
+    }
+  });
+});
+
+test("missing sender on restart stops before an intervening Sheets or Calendar step", async () => {
+  await withSchema(async (db) => {
+    for (const steps of [
+      [row, calendarStep, gmailStep],
+      [calendarStep, row, gmailStep],
+    ]) {
+      const { runId } = await queued(db, { steps });
+      await claimNextRun(db);
+      await db.query(
+        "UPDATE step_run SET state='succeeded',external_id='confirmed',attempt_count=1 WHERE run_id=$1 AND position=1",
+        [runId],
+      );
+      await executePendingRuns(
+        { insertEvent: unexpectedLookup, lookupEvent: unexpectedLookup },
+        { sendMessage: unexpectedLookup },
+        db,
+        () => "",
+        { appendRow: unexpectedLookup },
+      );
+      const detail = await getRunDetail(runId, db);
+      assert.equal(detail?.state, "partially_failed");
+      assert.deepEqual(
+        detail?.steps.map((step) => step.state),
+        ["succeeded", "skipped", "skipped"],
+      );
+      assert.equal(detail?.gmailRetry, "none");
+    }
+  });
+});

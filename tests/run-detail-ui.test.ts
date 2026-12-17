@@ -104,7 +104,7 @@ async function fixtureRun(state = "queued", detectionOnly = false) {
 
 async function step(
   runId: string,
-  name: "filter" | "calendar" | "gmail",
+  name: "filter" | "calendar" | "gmail" | "sheets",
   state: string,
   fields: {
     summary?: string;
@@ -138,7 +138,7 @@ async function step(
       fields.errorMessage ?? null,
       fields.nextAttemptAt ?? null,
       fields.uncertainSendSeen ?? false,
-      { filter: 1, calendar: 2, gmail: 3 }[name],
+      { filter: 1, calendar: 2, gmail: 3, sheets: 4 }[name],
     ],
   );
 }
@@ -514,4 +514,27 @@ test("Gmail-first retry explains when Calendar will run", async () => {
   const html = await detailHtml(id);
   assert.match(html, /Calendar will run after Gmail succeeds/);
   assert.doesNotMatch(html, /Gmail only|Gmail-only|event retained/);
+});
+
+test("Sheets shows the range and warns when retrying Gmail would append a row", async () => {
+  const { gmailStep } = await import("./workflow-fixtures");
+  const id = await fixtureRun("failed");
+  const row = {
+    name: "sheets",
+    spreadsheetId: "demo",
+    tab: "Leads",
+    values: ["lead"],
+  };
+  await db.query("UPDATE run SET config_snapshot=$2 WHERE id=$1", [
+    id,
+    { formId: "form-1", config: { version: 2, steps: [gmailStep, row] } },
+  ]);
+  await step(id, "gmail", "failed");
+  await step(id, "sheets", "skipped");
+  const html = await detailHtml(id);
+  assert.match(html, /Sheets will run after Gmail succeeds/);
+  assert.doesNotMatch(html, /Retry Gmail only/);
+  const complete = await fixtureRun("succeeded");
+  await step(complete, "sheets", "succeeded", { externalId: "Leads!A1" });
+  assert.match(await detailHtml(complete), /Updated range:.*Leads!A1/);
 });

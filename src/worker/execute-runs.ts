@@ -155,6 +155,12 @@ export async function executeClaimedRun(
   const snapshot = claim.snapshot as RunConfigSnapshot<SavedConfig>;
   const detail = await getRunDetail(claim.id, db);
   if (!detail || detail.state !== "running" || detail.detectionOnly) return;
+  const sheetsStep = detail.steps.find((step) => step.name === "sheets");
+  if (sheetsStep?.state === "running") {
+    // An interrupted append may have reached Google. Never replay it.
+    await finishSheets(claim.id, uncertainRow, db);
+    return;
+  }
   const gmailStep = detail.steps.find((step) => step.name === "gmail");
   const calendarStep = detail.steps.find((step) => step.name === "calendar");
   if (gmailStep?.state === "running") {
@@ -216,7 +222,10 @@ export async function executeClaimedRun(
       }
     } else if (
       gmailStep?.state === "pending" &&
-      (calendarStep?.state === "succeeded" || gmailStep.attemptCount > 0)
+      detail.steps.find((step) => step.state !== "succeeded") === gmailStep &&
+      (calendarStep?.state === "succeeded" ||
+        sheetsStep?.state === "succeeded" ||
+        gmailStep.attemptCount > 0)
     ) {
       await markGmailPreflightFailed(
         claim.id,

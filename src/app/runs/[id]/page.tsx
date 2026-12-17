@@ -27,6 +27,7 @@ export default async function RunDetailPage({
   const run = await getRunDetail(id);
   if (!run) notFound();
   const calendar = run.steps.find((step) => step.name === "calendar");
+  const sheets = run.steps.find((step) => step.name === "sheets");
   const gmail = run.steps.find((step) => step.name === "gmail");
 
   return (
@@ -117,11 +118,13 @@ export default async function RunDetailPage({
           further action. No action can be retried here.
         </p>
       )}
-      {run.state === "partially_failed" && calendar?.state === "succeeded" && (
-        <p className="mt-4 text-sm text-gray-700">
-          Calendar event retained. Gmail stopped after the event was created.
-        </p>
-      )}
+      {run.state === "partially_failed" &&
+        calendar?.state === "succeeded" &&
+        (gmail?.state === "failed" || gmail?.state === "uncertain") && (
+          <p className="mt-4 text-sm text-gray-700">
+            Calendar event retained. Gmail stopped after the event was created.
+          </p>
+        )}
       {run.state === "running" && (
         <p role="status" className="mt-4 text-sm text-gray-700">
           Worker processing this run.
@@ -176,6 +179,9 @@ export default async function RunDetailPage({
                     {step.error.code}: {step.error.message}
                   </p>
                 )}
+                {step.name === "sheets" && step.externalId && (
+                  <p>Updated range: {step.externalId}</p>
+                )}
                 {step.name === "calendar" && step.externalId && (
                   <p>
                     {step.state === "succeeded" ? "Event ID" : "Planned ID"}:{" "}
@@ -204,6 +210,9 @@ export default async function RunDetailPage({
           ) : (
             <p className="mt-2">Gmail step failed.</p>
           )}
+          {sheets?.state === "skipped" && (
+            <p>Sheets will run after Gmail succeeds.</p>
+          )}
           {calendar?.state === "skipped" && (
             <p>Calendar will run after Gmail succeeds.</p>
           )}
@@ -227,7 +236,7 @@ export default async function RunDetailPage({
             >
               {run.gmailRetry === "uncertain"
                 ? "Retry Gmail, possibly sending a duplicate"
-                : calendar?.state === "skipped"
+                : calendar?.state === "skipped" || sheets?.state === "skipped"
                   ? "Retry Gmail and continue"
                   : "Retry Gmail only"}
             </button>
