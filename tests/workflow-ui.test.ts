@@ -453,7 +453,8 @@ test("new canvas starts with a single Forms trigger", async () => {
   assert.match(html, /Save draft/);
   assert.doesNotMatch(html, /Preview only|Preview publish|Test run/);
   assert.doesNotMatch(html, /Change trigger/);
-  assert.doesNotMatch(html, /Notion|Stripe|Google Sheets|Slack/);
+  assert.doesNotMatch(html, /Notion|Stripe|Slack/);
+  assert.match(html, /Create spreadsheet row/);
   assert.match(html, /Create event/);
   assert.match(html, /Send email/);
   assert.match(html, /aria-label="Undo"/);

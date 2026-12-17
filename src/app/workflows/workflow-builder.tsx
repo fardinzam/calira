@@ -132,6 +132,21 @@ const operations: Operation[] = [
   },
 
   {
+    key: "sheets",
+    app: "Google Sheets",
+    name: "Create spreadsheet row",
+    kind: "Action",
+    description: "Append a row in column order",
+    fields: [
+      {
+        key: "spreadsheetId",
+        label: "Spreadsheet ID",
+        placeholder: "ID between /d/ and /edit",
+      },
+      { key: "tab", label: "Sheet tab", placeholder: "Leads" },
+    ],
+  },
+  {
     key: "gmail",
     app: "Gmail",
     name: "Send email",
@@ -205,6 +220,7 @@ function initialEditor(workflow?: EditableWorkflow): EditorState {
 const marks: Record<string, [string, string]> = {
   "Google Forms": ["F", "bg-[#7248b9] text-white"],
   Calira: ["◇", "bg-[#e9edda] text-[#4c5420]"],
+  "Google Sheets": ["S", "bg-green-100 text-green-800"],
   Gmail: ["M", "bg-[#fbe9e7] text-[#a63328]"],
   "Google Calendar": ["31", "bg-[#e7efff] text-[#2760b5]"],
 };
@@ -213,7 +229,27 @@ const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#626A2A]";
 
 function operationFor(step: Step) {
-  return operations.find((operation) => operation.key === step.operationKey)!;
+  const operation = operations.find(
+    (operation) => operation.key === step.operationKey,
+  )!;
+  if (!step.columns) return operation;
+  return {
+    ...operation,
+    fields: [
+      ...operation.fields,
+      ...step.columns.map((_, index) => ({
+        key: "column-" + index,
+        label: "Column " + (index + 1),
+        placeholder: "Enter a value or insert a Form answer",
+      })),
+    ],
+  };
+}
+
+function fieldValue(step: Step, key: string) {
+  return key.startsWith("column-")
+    ? (step.columns?.[Number(key.slice(7))] ?? "")
+    : (step.values[key] ?? "");
 }
 
 function AppMark({ app }: { app: string }) {
@@ -324,8 +360,13 @@ export default function WorkflowBuilder({
     };
   }, [request]);
   function fieldError(step: Step, key: string, available = questions) {
-    const value = step.values[key]?.trim() ?? "";
+    const value = fieldValue(step, key).trim();
     if (!value) return key === "description" ? "" : "This field is required.";
+    if (key === "spreadsheetId")
+      return /^[a-zA-Z0-9_-]+$/.test(value)
+        ? ""
+        : "Enter the spreadsheet ID only.";
+    if (key === "tab") return "";
     if (key.endsWith("Id") && key !== "calendarId") {
       const type =
         key === "dateQuestionId"
@@ -391,7 +432,7 @@ export default function WorkflowBuilder({
     if (publish) {
       if (steps.length <= firstAction) {
         setSelectedId(null);
-        setError("Add Gmail or Calendar before publishing.");
+        setError("Add Gmail, Sheets or Calendar before publishing.");
         return false;
       }
       for (const step of steps.slice(1)) {
@@ -551,6 +592,7 @@ export default function WorkflowBuilder({
     const step: Step = {
       id: crypto.randomUUID(),
       operationKey: operation.key,
+      columns: operation.key === "sheets" ? [""] : undefined,
       values: operation.key === "calendar" ? { calendarId: "primary" } : {},
     };
     const next = [...steps];
@@ -608,7 +650,22 @@ export default function WorkflowBuilder({
     setSelectedId(null);
   }
 
+  function updateColumns(columns: string[]) {
+    commit("Edited spreadsheet columns", {
+      ...editor,
+      steps: steps.map((step) =>
+        step.id === selectedId ? { ...step, columns } : step,
+      ),
+    });
+  }
+
   function setField(key: string, value: string) {
+    if (selectedStep?.columns && key.startsWith("column-")) {
+      const columns = [...selectedStep.columns];
+      columns[Number(key.slice(7))] = value;
+      updateColumns(columns);
+      return;
+    }
     if (!selectedStep) return;
     commit(`Edited ${selectedOperation?.name}`, {
       ...editor,
@@ -1311,7 +1368,9 @@ export default function WorkflowBuilder({
                   <h3 className="text-sm font-medium">Inputs</h3>
                   {selectedOperation.fields.map(
                     ({ key, label, placeholder }) => {
-                      const value = selectedStep.values[key] ?? "";
+                      const value = fieldValue(selectedStep, key);
+                      const columns = selectedStep.columns;
+                      const columnIndex = Number(key.slice(7));
                       const id = selectedStep.id + "-" + key;
                       const select =
                         key === "questionId" ||
@@ -1378,6 +1437,8 @@ export default function WorkflowBuilder({
                             </p>
                           )}
                           {!select &&
+                            key !== "spreadsheetId" &&
+                            key !== "tab" &&
                             key !== "calendarId" &&
                             key !== "equals" &&
                             questions.length > 0 && (
@@ -1403,6 +1464,49 @@ export default function WorkflowBuilder({
                                 ))}
                               </select>
                             )}
+                          {columns &&
+                            key.startsWith("column-") &&
+                            !locked &&
+                            columns.length > 1 && (
+                              <div className="mt-2 flex gap-3 text-xs text-[#626A2A]">
+                                {[-1, 1].map((direction) => {
+                                  const target = columnIndex + direction;
+                                  if (target < 0 || target >= columns.length)
+                                    return null;
+                                  return (
+                                    <button
+                                      key={direction}
+                                      type="button"
+                                      onClick={() => {
+                                        const next = [...columns];
+                                        [next[target], next[columnIndex]] = [
+                                          next[columnIndex],
+                                          next[target],
+                                        ];
+                                        updateColumns(next);
+                                      }}
+                                    >
+                                      {direction < 0
+                                        ? "Move left"
+                                        : "Move right"}
+                                    </button>
+                                  );
+                                })}
+                                <button
+                                  type="button"
+                                  className="text-[#9e481f]"
+                                  onClick={() =>
+                                    updateColumns(
+                                      columns.filter(
+                                        (_, i) => i !== columnIndex,
+                                      ),
+                                    )
+                                  }
+                                >
+                                  Remove column
+                                </button>
+                              </div>
+                            )}
                           {value.includes("{{") && !error && (
                             <p className="mt-1 text-xs break-words text-[#625b65]">
                               {value.replace(
@@ -1416,6 +1520,18 @@ export default function WorkflowBuilder({
                         </div>
                       );
                     },
+                  )}
+                  {selectedStep.columns && !locked && (
+                    <button
+                      className="flex items-center gap-2 text-sm font-medium text-[#626A2A]"
+                      type="button"
+                      onClick={() =>
+                        updateColumns([...(selectedStep.columns ?? []), ""])
+                      }
+                    >
+                      <Plus size={16} />
+                      Add column
+                    </button>
                   )}
                 </div>
               )}
