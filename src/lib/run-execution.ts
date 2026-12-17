@@ -88,7 +88,18 @@ export type ClaimedRun = {
   snapshot: unknown;
 };
 
-const stepNames = ["filter", "calendar", "gmail"] as const;
+import { readOrderedConfig } from "./workflow-config";
+
+function stepNames(snapshot: unknown): RunDetail["steps"][number]["name"][] {
+  const config = (snapshot as { config?: unknown })?.config;
+  if (!config || typeof config !== "object" || !("version" in config))
+    return ["filter", "calendar", "gmail"];
+  try {
+    return readOrderedConfig(config).steps.map((step) => step.name);
+  } catch {
+    return [];
+  }
+}
 
 async function transaction<T>(
   db: Pool,
@@ -137,17 +148,11 @@ export async function claimNextRun(
            NOT EXISTS (SELECT 1 FROM step_run s WHERE s.run_id = r.id)
            OR EXISTS (
              SELECT 1 FROM step_run s WHERE s.run_id = r.id
-               AND s.state = 'pending' AND s.step_name IN ('calendar', 'gmail')
+               AND s.state = 'pending'
                AND (s.next_attempt_at IS NULL OR s.next_attempt_at <= $1)
-               AND (
-                 (s.step_name = 'calendar' AND EXISTS (
-                   SELECT 1 FROM step_run f WHERE f.run_id = r.id
-                     AND f.step_name = 'filter' AND f.state = 'succeeded'
-                 ))
-                 OR (s.step_name = 'gmail' AND EXISTS (
-                   SELECT 1 FROM step_run c WHERE c.run_id = r.id
-                     AND c.step_name = 'calendar' AND c.state = 'succeeded'
-                 ))
+               AND NOT EXISTS (
+                 SELECT 1 FROM step_run prior WHERE prior.run_id = r.id
+                   AND prior.position < s.position AND prior.state <> 'succeeded'
                )
            )
          )
@@ -168,9 +173,9 @@ export async function claimNextRun(
     );
     await client.query(
       `INSERT INTO step_run (run_id, step_name, position)
-       SELECT $1, names.step_name, names.position FROM unnest(ARRAY['filter', 'calendar', 'gmail']) WITH ORDINALITY AS names(step_name, position)
+       SELECT $1, names.step_name, names.position FROM unnest($2::text[]) WITH ORDINALITY AS names(step_name, position)
        WHERE NOT EXISTS (SELECT 1 FROM step_run WHERE run_id = $1)`,
-      [row.id],
+      [row.id, stepNames(row.config_snapshot)],
     );
     return {
       id: row.id,
@@ -330,7 +335,7 @@ export async function startCalendar(
          next_attempt_at = NULL, error_code = NULL, error_message = NULL
          WHERE run_id = $1 AND step_name = 'calendar' AND state = 'pending'
          AND (external_id IS NULL OR external_id = $2)
-         AND EXISTS (SELECT 1 FROM step_run WHERE run_id = $1 AND step_name = 'filter' AND state = 'succeeded')`,
+         AND NOT EXISTS (SELECT 1 FROM step_run prior WHERE prior.run_id = $1 AND prior.position < step_run.position AND prior.state <> 'succeeded')`,
           [runId, eventId],
         )
       ).rowCount,
@@ -408,7 +413,7 @@ export async function startGmail(
           `UPDATE step_run SET state = 'running', attempt_count = attempt_count + 1, started_at = now(),
            finished_at = NULL, next_attempt_at = NULL, error_code = NULL, error_message = NULL
          WHERE run_id = $1 AND step_name = 'gmail' AND state = 'pending'
-         AND EXISTS (SELECT 1 FROM step_run WHERE run_id = $1 AND step_name = 'calendar' AND state = 'succeeded')`,
+         AND NOT EXISTS (SELECT 1 FROM step_run prior WHERE prior.run_id = $1 AND prior.position < step_run.position AND prior.state <> 'succeeded')`,
           [runId],
         )
       ).rowCount,
@@ -804,6 +809,7 @@ export async function withWorkerLock<T>(
 }
 
 type DetailRow = {
+  config_snapshot: unknown;
   id: string;
   response_id: string;
   last_submitted_time: Date;
@@ -831,7 +837,7 @@ export async function getRunDetail(
 ): Promise<RunDetail | null> {
   const result = await db.query<DetailRow>(
     `SELECT r.id, r.response_id, r.last_submitted_time, r.state AS run_state,
-            r.config_snapshot IS NULL AS detection_only,
+            r.config_snapshot, r.config_snapshot IS NULL AS detection_only,
             w.enabled AS workflow_enabled,
             r.error_code AS run_error_code, r.error_message AS run_error_message,
             s.step_name, s.state AS step_state, s.attempt_count, s.next_attempt_at,
@@ -842,7 +848,7 @@ export async function getRunDetail(
      FROM run r JOIN workflow w ON w.id = r.workflow_id
      LEFT JOIN step_run s ON s.run_id = r.id
      WHERE r.id = $1
-     ORDER BY CASE s.step_name WHEN 'filter' THEN 1 WHEN 'calendar' THEN 2 WHEN 'gmail' THEN 3 END`,
+     ORDER BY s.position`,
     [runId],
   );
   if (!result.rows.length) return null;
@@ -867,7 +873,7 @@ export async function getRunDetail(
         }));
   if (!steps.length && !first.detection_only && first.run_state === "queued") {
     steps.push(
-      ...stepNames.map((name) => ({
+      ...stepNames(first.config_snapshot).map((name) => ({
         name,
         state: "pending" as const,
         attemptCount: 0,

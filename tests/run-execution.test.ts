@@ -26,7 +26,7 @@ import {
   requestGmailRetry,
 } from "../src/lib/run-execution";
 import { setWorkflowEnabled } from "../src/lib/workflows";
-import { config, metadata } from "./workflow-fixtures";
+import { config, metadata, gmailStep, calendarStep } from "./workflow-fixtures";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error("Missing TEST_DATABASE_URL");
@@ -795,6 +795,33 @@ test("lost advisory-lock connection stops the current cycle", async () => {
     assert.equal(
       await withWorkerLock(db, async () => "recovered"),
       "recovered",
+    );
+  });
+});
+
+test("queued and claimed steps follow the snapshot and cannot bypass a delayed first action", async () => {
+  await withSchema(async (db) => {
+    const { runId } = await fixtureRun(db);
+    await db.query("UPDATE run SET config_snapshot=$2 WHERE id=$1", [
+      runId,
+      {
+        formId: "form-1",
+        config: { version: 2, steps: [gmailStep, calendarStep] },
+      },
+    ]);
+    const names = async () =>
+      (await getRunDetail(runId, db))?.steps.map((s) => s.name);
+    assert.deepEqual(await names(), ["gmail", "calendar"]);
+    await claimNextRun(db);
+    assert.deepEqual(await names(), ["gmail", "calendar"]);
+    await assert.rejects(startCalendar(runId, db));
+    await startGmail(runId, db);
+    const now = new Date();
+    assert.ok(await scheduleGmailRetry(runId, "rate", "Slow down", now, db));
+    assert.equal(await claimNextRun(db, now), null);
+    assert.equal(
+      (await claimNextRun(db, new Date(now.getTime() + 3600000)))?.id,
+      runId,
     );
   });
 });
