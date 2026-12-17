@@ -536,6 +536,18 @@ export default function WorkflowBuilder({
     setSelectedId(step.id);
   }
 
+  const dragStart = useRef<{ x: number; y: number } | null>(null);
+  const dragged = useRef(false);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
+
+  function destinationAt(event: React.PointerEvent<HTMLButtonElement>) {
+    // Hit test in screen coordinates so transformed cards need no scale correction.
+    const target = document
+      .elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>("[data-move-index]");
+    return target ? Number(target.dataset.moveIndex) : null;
+  }
+
   function moveStep(id: string, destination: number) {
     const origin = steps.findIndex((step) => step.id === id);
     if (
@@ -1021,32 +1033,62 @@ export default function WorkflowBuilder({
               const selected = selectedId === step.id;
               const ready = stepReady(step);
               return (
-                <div
-                  key={step.id}
-                  className="w-full"
-                  onDragOver={(event) => {
-                    if (index >= firstAction) event.preventDefault();
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    moveStep(event.dataTransfer.getData("text/plain"), index);
-                  }}
-                >
+                <div key={step.id} className="w-full">
                   <button
                     type="button"
-                    draggable={index >= firstAction && !locked}
-                    onDragStart={(event) =>
-                      event.dataTransfer.setData("text/plain", step.id)
+                    data-move-index={
+                      index >= firstAction && !locked ? index : undefined
                     }
+                    onPointerDown={(event) => {
+                      if (!event.isPrimary || event.button !== 0) return;
+                      dragged.current = false;
+                      if (index < firstAction || locked) return;
+                      dragStart.current = {
+                        x: event.clientX,
+                        y: event.clientY,
+                      };
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                    }}
+                    onPointerMove={(event) => {
+                      const start = dragStart.current;
+                      if (
+                        !start ||
+                        !event.currentTarget.hasPointerCapture(event.pointerId)
+                      )
+                        return;
+                      if (
+                        !dragged.current &&
+                        Math.hypot(
+                          event.clientX - start.x,
+                          event.clientY - start.y,
+                        ) < 5
+                      )
+                        return;
+                      dragged.current = true;
+                      const target = destinationAt(event);
+                      setDropIndex(target === index ? null : target);
+                    }}
+                    onPointerUp={(event) => {
+                      if (!event.isPrimary || !dragStart.current) return;
+                      dragStart.current = null;
+                      setDropIndex(null);
+                      const target = destinationAt(event);
+                      if (dragged.current && target !== null && !locked)
+                        moveStep(step.id, target);
+                    }}
+                    onLostPointerCapture={() => {
+                      dragStart.current = null;
+                      setDropIndex(null);
+                    }}
                     onClick={(event) => {
-                      event.stopPropagation();
+                      if (event.detail > 0 && dragged.current) return;
                       setSelectedId(step.id);
                     }}
                     aria-pressed={selected}
-                    className={`flex w-full items-center gap-4 rounded-lg border bg-[#fffdf9] p-4 text-left shadow-[0_2px_10px_rgb(33_27_34_/_5%)] sm:p-5 ${selected ? "border-[#626A2A] ring-2 ring-[#d8dfbd]" : "border-[#d9d2c8] hover:border-[#aeb985]"} ${focus}`}
+                    className={`${dropIndex === index ? "outline-2 outline-offset-4 outline-[#626A2A]" : ""} flex w-full items-center gap-4 rounded-lg border bg-[#fffdf9] p-4 text-left shadow-[0_2px_10px_rgb(33_27_34_/_5%)] sm:p-5 ${selected ? "border-[#626A2A] ring-2 ring-[#d8dfbd]" : "border-[#d9d2c8] hover:border-[#aeb985]"} ${focus}`}
                   >
                     <span className="text-[#a39a9b]">
-                      {index >= firstAction ? (
+                      {index >= firstAction && !locked ? (
                         <DotsSixVertical size={19} aria-hidden="true" />
                       ) : (
                         <span className="block w-[19px]" />
@@ -1560,7 +1602,7 @@ function CanvasViewport({ children }: { children: React.ReactNode }) {
             overscrollBehavior: "contain",
           }}
           contentStyle={{ width: "100%" }}
-          wrapperClass="cursor-grab active:cursor-grabbing select-none [&_button]:cursor-pointer"
+          wrapperClass="cursor-grab active:cursor-grabbing select-none [&_button]:cursor-pointer [&_button[data-move-index]]:cursor-grab [&_button[data-move-index]]:active:cursor-grabbing"
         >
           {children}
         </TransformComponent>

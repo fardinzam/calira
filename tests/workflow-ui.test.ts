@@ -468,6 +468,10 @@ test("edit page shows the saved mapping after a database read", async () => {
       await EditWorkflow({ params: Promise.resolve({ id: saved.id }) }),
     );
     assert.match(html, /value="Consultations"/);
+    assert.deepEqual(
+      [...html.matchAll(/data-move-index="(\d+)"/g)].map((match) => match[1]),
+      ["2", "3"],
+    );
     assert.match(
       html.split("<dialog")[0],
       /New response[\s\S]*Filter[\s\S]*Create event[\s\S]*Send email/,
