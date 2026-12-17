@@ -374,6 +374,11 @@ test("revoked authorization yields a safe reconnect instruction for the cycle", 
       "Google authorization expired or revoked; reconnect the owner account",
     );
     assert.equal((await state(id)).cursor, at(0));
+    const check = await db.query(
+      "SELECT last_error FROM form_poll_state WHERE workflow_id=$1",
+      [id],
+    );
+    assert.match(check.rows[0].last_error, /reconnect the owner account/);
   });
 });
 
@@ -535,6 +540,76 @@ test("reordering a workflow cannot change a queued run", async () => {
     assert.deepEqual(
       result.rows.map((row) => row.config_snapshot.config),
       [original, { version: 2, steps: [calendarStep, gmailStep] }],
+    );
+  });
+});
+
+test("a failed Forms check stores a safe warning until the next success", async () => {
+  await withWorkflow(async (id) => {
+    const health = async () =>
+      (
+        await db.query(
+          "SELECT last_error,last_checked_at FROM form_poll_state WHERE workflow_id=$1",
+          [id],
+        )
+      ).rows[0];
+    const success = {
+      async listFormResponses() {
+        return { responses: [] };
+      },
+    };
+    await pollWorkflow(id, success, db);
+    const checked = (await health()).last_checked_at;
+    assert.ok(checked);
+    await assert.rejects(
+      pollWorkflow(
+        id,
+        {
+          async listFormResponses() {
+            throw Error("sensitive upstream details");
+          },
+        },
+        db,
+      ),
+    );
+    assert.deepEqual(await health(), {
+      last_checked_at: checked,
+      last_error: "Forms polling failed",
+    });
+    await pollWorkflow(id, success, db);
+    assert.equal((await health()).last_error, null);
+  });
+});
+
+test("late polling failure cannot overwrite a republished workflow", async () => {
+  await withWorkflow(async (id) => {
+    await assert.rejects(
+      pollWorkflow(
+        id,
+        {
+          async listFormResponses() {
+            await setWorkflowEnabled(id, false, new Date(at(1)), db);
+            await setWorkflowEnabled(
+              id,
+              true,
+              new Date(at(2)),
+              db,
+              metadataFor("form-test"),
+            );
+            throw Error("old request");
+          },
+        },
+        db,
+      ),
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT last_error FROM form_poll_state WHERE workflow_id=$1",
+          [id],
+        )
+      ).rows[0].last_error,
+      null,
     );
   });
 });

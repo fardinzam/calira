@@ -14,6 +14,14 @@ type FormsClient = {
   }>;
 };
 
+const revokedMessage =
+  "Google authorization expired or revoked; reconnect the owner account";
+function pollError(error: unknown) {
+  return error instanceof Error && error.message === revokedMessage
+    ? revokedMessage
+    : "Forms polling failed";
+}
+
 type PollRow = {
   form_id: string;
   config_json: SavedConfig | null;
@@ -53,15 +61,25 @@ export async function pollWorkflow(
     const since = workflow.cursor_at ?? workflow.enabled_at;
     const responses: FormResponse[] = [];
     let pageToken: string | undefined;
-    do {
-      const page = await formsClient.listFormResponses(
-        workflow.form_id,
-        since,
-        pageToken,
+    try {
+      do {
+        const page = await formsClient.listFormResponses(
+          workflow.form_id,
+          since,
+          pageToken,
+        );
+        responses.push(...page.responses);
+        pageToken = page.nextPageToken;
+      } while (pageToken);
+    } catch (error) {
+      // A workflow may be paused or republished while Google is responding.
+      await client.query(
+        `UPDATE form_poll_state p SET last_error=$2 FROM workflow w
+      WHERE p.workflow_id=w.id AND w.id=$1 AND w.enabled AND w.form_id=$3 AND w.enabled_at=$4`,
+        [workflowId, pollError(error), workflow.form_id, workflow.enabled_at],
       );
-      responses.push(...page.responses);
-      pageToken = page.nextPageToken;
-    } while (pageToken);
+      throw error;
+    }
 
     await client.query("BEGIN");
     try {
@@ -127,13 +145,7 @@ export async function pollEnabledWorkflows(
     try {
       await pollWorkflow(workflow.id, formsClient, db);
     } catch (error) {
-      const revoked =
-        error instanceof Error &&
-        error.message ===
-          "Google authorization expired or revoked; reconnect the owner account";
-      failure = revoked
-        ? "Google authorization expired or revoked; reconnect the owner account"
-        : (failure ?? "Forms polling failed");
+      if (failure !== revokedMessage) failure = pollError(error);
     }
   }
   return failure;

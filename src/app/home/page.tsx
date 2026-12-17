@@ -229,6 +229,15 @@ export default async function Home({
         <div className="min-w-0 flex-1">
           <header className="flex min-h-16 items-center justify-between gap-4 border-b border-[#e8e2da] px-5 sm:px-8 lg:px-10">
             <p className="text-sm font-medium">Workspace</p>
+            {!view && (
+              <form action="/home" method="get">
+                <button
+                  className={`rounded-md border border-[#d9d2c8] bg-white px-3 py-1.5 text-sm hover:bg-[#f3f0ea] ${focus}`}
+                >
+                  Refresh
+                </button>
+              </form>
+            )}
           </header>
 
           {view === "connections" ? (
@@ -323,6 +332,23 @@ export default async function Home({
                                   {apps.join(" → ")}
                                 </span>
                               </div>
+                              {workflow.enabled && (
+                                <div className="mt-3 text-xs leading-5 text-[#625b65]">
+                                  {workflow.lastCheckedAt ? (
+                                    <>
+                                      Last checked{" "}
+                                      <RunTime date={workflow.lastCheckedAt} />
+                                    </>
+                                  ) : (
+                                    "Waiting for the first Forms check"
+                                  )}
+                                  {workflow.lastError && (
+                                    <p className="text-[#9e481f]">
+                                      {workflow.lastError}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
                             </div>
                             <div className="text-xs leading-5 text-[#817781] sm:text-right">
                               <span className="block text-[#625b65]">
@@ -344,6 +370,10 @@ export default async function Home({
                       })}
                     </div>
                   </div>
+                  <p className="mt-4 text-xs leading-5 text-[#625b65]">
+                    The worker checks active Google Forms about once a minute.
+                    Refresh to see the latest results.
+                  </p>
                 </section>
 
                 <div className="space-y-9">
