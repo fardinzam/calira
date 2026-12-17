@@ -29,7 +29,7 @@ import {
   type ClaimedRun,
   type GmailClient,
 } from "../lib/run-execution";
-import type { RunConfigSnapshot } from "../lib/workflow-config";
+import type { RunConfigSnapshot, SavedConfig } from "../lib/workflow-config";
 
 type RecoveryCalendar = CalendarClient & CalendarLookupClient;
 type ExecutionOptions = {
@@ -148,14 +148,12 @@ export async function executeClaimedRun(
 ): Promise<void> {
   const now = options.now ?? (() => new Date());
   const assertActive = options.assertActive ?? (async () => {});
-  const snapshot = claim.snapshot as RunConfigSnapshot;
+  const snapshot = claim.snapshot as RunConfigSnapshot<SavedConfig>;
   const detail = await getRunDetail(claim.id, db);
   if (!detail || detail.state !== "running" || detail.detectionOnly) return;
-  if (
-    detail.steps.find((step) => step.name === "calendar")?.state ===
-      "succeeded" &&
-    detail.steps.find((step) => step.name === "gmail")?.state === "running"
-  ) {
+  const gmailStep = detail.steps.find((step) => step.name === "gmail");
+  const calendarStep = detail.steps.find((step) => step.name === "calendar");
+  if (gmailStep?.state === "running") {
     await markGmailUncertain(claim.id, db);
     return;
   }
@@ -177,16 +175,19 @@ export async function executeClaimedRun(
       await markFilteredOut(claim.id, db);
       return;
     }
-  } else if (filter?.state !== "succeeded") {
+  } else if (filter && filter.state !== "succeeded") {
     return;
   }
 
   let actions: ReturnType<typeof prepareActions>;
   let senderReady = true;
   try {
-    actions = prepareActions(claim.answers, snapshot, sender());
+    actions = prepareActions(
+      claim.answers,
+      snapshot,
+      gmailStep?.state === "pending" ? sender() : "recovery@example.invalid",
+    );
   } catch {
-    const calendarStep = detail.steps.find((step) => step.name === "calendar");
     if (
       calendarStep?.state === "running" ||
       (calendarStep?.state === "pending" && calendarStep.attemptCount > 0)
@@ -210,19 +211,8 @@ export async function executeClaimedRun(
         return;
       }
     } else if (
-      calendarStep?.state === "pending" &&
-      calendarStep.attemptCount === 0
-    ) {
-      await markValidationFailed(
-        claim.id,
-        "invalid_action_input",
-        "Required response values or sender address are invalid",
-        db,
-      );
-      return;
-    } else if (
-      calendarStep?.state === "succeeded" &&
-      detail.steps.find((step) => step.name === "gmail")?.state === "pending"
+      gmailStep?.state === "pending" &&
+      (calendarStep?.state === "succeeded" || gmailStep.attemptCount > 0)
     ) {
       await markGmailPreflightFailed(
         claim.id,
@@ -232,48 +222,58 @@ export async function executeClaimedRun(
       );
       return;
     } else {
+      await markValidationFailed(
+        claim.id,
+        "invalid_action_input",
+        "Required response values or sender address are invalid",
+        db,
+      );
       return;
     }
   }
-  if (filter.state === "pending") await markFilterMatched(claim.id, db);
+  if (filter?.state === "pending") await markFilterMatched(claim.id, db);
 
-  const calendarStep = detail.steps.find((step) => step.name === "calendar");
-  if (!calendarStep) return;
-  if (calendarStep.state === "pending" || calendarStep.state === "running") {
-    if (calendarStep.nextAttemptAt && calendarStep.nextAttemptAt > now())
-      return;
-    if (calendarStep.state === "running" || calendarStep.attemptCount > 0) {
-      const eventId = calendarStep.externalId;
-      if (!eventId) {
-        await markCalendarUncertain(
-          claim.id,
-          "calendar_unresolved",
-          "Calendar event could not be confirmed",
-          db,
-        );
+  for (const step of detail.steps) {
+    if (step.name === "filter" || step.state === "succeeded") continue;
+    if (step.nextAttemptAt && step.nextAttemptAt > now()) return;
+    if (step.name === "calendar") {
+      if (
+        !actions.calendar ||
+        (step.state !== "running" && step.state !== "pending")
+      )
         return;
-      }
-      const status = await reconcileCalendar(
-        claim.id,
-        { ...actions.calendar, eventId },
-        calendarStep.state === "running" ? "unknown" : "rejected",
-        calendar,
-        db,
-        now(),
-        assertActive,
-      );
-      if (status === "stop") return;
-      if (status === "insert" && !senderReady) {
-        await finishCalendarRejected(
+      if (step.state === "running" || step.attemptCount > 0) {
+        if (!step.externalId) {
+          await markCalendarUncertain(
+            claim.id,
+            "calendar_unresolved",
+            "Calendar event could not be confirmed",
+            db,
+          );
+          return;
+        }
+        const status = await reconcileCalendar(
           claim.id,
-          "invalid_action_input",
-          "Required response values or sender address are invalid",
+          { ...actions.calendar, eventId: step.externalId },
+          step.state === "running" ? "unknown" : "rejected",
+          calendar,
           db,
+          now(),
+          assertActive,
         );
-        return;
+        if (status === "stop") return;
+        if (status === "confirmed") continue;
+        if (!senderReady) {
+          await finishCalendarRejected(
+            claim.id,
+            "invalid_action_input",
+            "Required response values or sender address are invalid",
+            db,
+          );
+          return;
+        }
       }
       if (
-        status === "insert" &&
         !(await insertCalendar(
           claim,
           actions.calendar,
@@ -284,70 +284,48 @@ export async function executeClaimedRun(
         ))
       )
         return;
-    } else if (
-      !(await insertCalendar(
-        claim,
-        actions.calendar,
-        calendar,
+      continue;
+    }
+    if (step.name !== "gmail" || step.state !== "pending" || !actions.gmail)
+      return;
+    if (!senderReady) {
+      await markGmailPreflightFailed(
+        claim.id,
+        "invalid_action_input",
+        "Required response values or sender address are invalid",
         db,
-        now,
-        assertActive,
-      ))
-    ) {
+      );
       return;
     }
-  } else if (calendarStep.state !== "succeeded") {
-    return;
-  }
-
-  const refreshed = await getRunDetail(claim.id, db);
-  const gmailStep = refreshed?.steps.find((step) => step.name === "gmail");
-  if (gmailStep?.state === "running") {
-    await markGmailUncertain(claim.id, db);
-    return;
-  }
-  if (
-    gmailStep?.state !== "pending" ||
-    (gmailStep.nextAttemptAt && gmailStep.nextAttemptAt > now())
-  )
-    return;
-  if (!senderReady) {
-    await markGmailPreflightFailed(
-      claim.id,
-      "invalid_action_input",
-      "Required response values or sender address are invalid",
-      db,
-    );
-    return;
-  }
-  await assertActive();
-  await startGmail(claim.id, db);
-  await assertActive();
-  let result: Awaited<ReturnType<GmailClient["sendMessage"]>>;
-  try {
-    result = await gmail.sendMessage(actions.gmail);
-  } catch {
-    await markGmailUncertain(claim.id, db);
-    return;
-  }
-  if (!result.ok) {
-    if (result.certainty === "unknown") {
+    await assertActive();
+    await startGmail(claim.id, db);
+    await assertActive();
+    let result: Awaited<ReturnType<GmailClient["sendMessage"]>>;
+    try {
+      result = await gmail.sendMessage(actions.gmail);
+    } catch {
       await markGmailUncertain(claim.id, db);
-    } else if (
-      !result.retryable ||
-      !(await scheduleGmailRetry(
-        claim.id,
-        result.code,
-        result.message,
-        now(),
-        db,
-      ))
-    ) {
-      await finishGmailRejected(claim.id, result.code, result.message, db);
+      return;
     }
-    return;
+    if (!result.ok) {
+      if (result.certainty === "unknown") {
+        await markGmailUncertain(claim.id, db);
+      } else if (
+        !result.retryable ||
+        !(await scheduleGmailRetry(
+          claim.id,
+          result.code,
+          result.message,
+          now(),
+          db,
+        ))
+      ) {
+        await finishGmailRejected(claim.id, result.code, result.message, db);
+      }
+      return;
+    }
+    await finishGmailSucceeded(claim.id, result.value.messageId, db);
   }
-  await finishGmailSucceeded(claim.id, result.value.messageId, db);
 }
 
 export async function recoverRunningRuns(

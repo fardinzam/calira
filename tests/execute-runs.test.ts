@@ -18,7 +18,8 @@ import {
   executeClaimedRun,
   executePendingRuns,
 } from "../src/worker/execute-runs";
-import { config } from "./workflow-fixtures";
+import type { WorkflowStep } from "../src/lib/workflow-config";
+import { config, gmailStep, calendarStep } from "./workflow-fixtures";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error("Missing TEST_DATABASE_URL");
@@ -71,6 +72,7 @@ function answers(overrides: Record<string, unknown> = {}) {
 async function queued(
   db: Pool,
   options: {
+    steps?: WorkflowStep[];
     enabled?: boolean;
     legacy?: boolean;
     answers?: Record<string, unknown>;
@@ -97,7 +99,9 @@ async function queued(
         ? null
         : JSON.stringify({
             formId: "form-1",
-            config: { ...config, calendarId: "primary" },
+            config: options.steps
+              ? { version: 2, steps: options.steps }
+              : { ...config, calendarId: "primary" },
           }),
     ],
   );
@@ -1090,5 +1094,50 @@ test("restart after a claimed manual Gmail request sends only Gmail once", async
     assert.equal(detail?.state, "partially_failed");
     assert.equal(detail?.steps[1].externalId, eventId);
     assert.equal(detail?.steps[2].attemptCount, 2);
+  });
+});
+
+test("Gmail success followed by Calendar rejection is a partial failure", async () => {
+  await withSchema(async (db) => {
+    const { runId } = await queued(db, { steps: [gmailStep, calendarStep] });
+    const calls: string[] = [];
+    await executePendingRuns(
+      {
+        lookupEvent: unexpectedLookup,
+        async insertEvent() {
+          calls.push("calendar");
+          return {
+            ok: false,
+            certainty: "rejected",
+            code: "denied",
+            message: "Rejected",
+          };
+        },
+      },
+      {
+        async sendMessage() {
+          calls.push("gmail");
+          return { ok: true, value: { messageId: "sent" } };
+        },
+      },
+      db,
+      () => "owner@example.com",
+    );
+    assert.deepEqual(calls, ["gmail", "calendar"]);
+    const detail = await getRunDetail(runId, db);
+    assert.equal(detail?.state, "partially_failed");
+    assert.equal(detail?.steps[0].externalId, "sent");
+  });
+});
+
+test("a malformed ordered snapshot fails without calling Google", async () => {
+  await withSchema(async (db) => {
+    const { runId } = await queued(db, { steps: [] });
+    await executePendingRuns(
+      { lookupEvent: unexpectedLookup, insertEvent: unexpectedLookup },
+      { sendMessage: unexpectedLookup },
+      db,
+    );
+    assert.equal((await getRunDetail(runId, db))?.state, "failed");
   });
 });

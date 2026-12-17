@@ -147,16 +147,14 @@ type Actions = {
 
 export function prepareActions(
   answers: Record<string, unknown>,
-  snapshot: RunConfigSnapshot<
-    import("./workflow-config").OrderedWorkflowConfig
-  >,
-  senderEmail: string,
-): Partial<Actions>;
-export function prepareActions(
-  answers: Record<string, unknown>,
   snapshot: RunConfigSnapshot,
   senderEmail: string,
 ): Actions;
+export function prepareActions(
+  answers: Record<string, unknown>,
+  snapshot: Snapshot,
+  senderEmail: string,
+): Partial<Actions>;
 export function prepareActions(
   answers: Record<string, unknown>,
   snapshot: Snapshot,

@@ -205,12 +205,34 @@ export async function listRunningRuns(
 }
 
 async function skipActions(client: PoolClient, runId: string): Promise<void> {
-  const result = await client.query(
-    `UPDATE step_run SET state = 'skipped', finished_at = now()
-     WHERE run_id = $1 AND step_name IN ('calendar', 'gmail') AND state = 'pending'`,
+  await client.query(
+    `UPDATE step_run SET state='skipped', finished_at=now()
+ WHERE run_id=$1 AND step_name <> 'filter' AND state='pending'`,
     [runId],
   );
-  if (result.rowCount !== 2) throw new Error("Invalid action skip transition");
+}
+
+async function finishIfComplete(client: PoolClient, runId: string) {
+  await client.query(
+    `UPDATE run SET state='succeeded', finished_at=now() WHERE id=$1
+ AND NOT EXISTS (SELECT 1 FROM step_run WHERE run_id=$1 AND state <> 'succeeded')`,
+    [runId],
+  );
+}
+
+async function failRun(
+  client: PoolClient,
+  runId: string,
+  code: string,
+  message: string,
+) {
+  await skipActions(client, runId);
+  await client.query(
+    `UPDATE run SET state=CASE WHEN EXISTS (
+ SELECT 1 FROM step_run WHERE run_id=$1 AND step_name <> 'filter' AND state='succeeded'
+ ) THEN 'partially_failed' ELSE 'failed' END, finished_at=now(), error_code=$2,error_message=$3 WHERE id=$1`,
+    [runId, code, message],
+  );
 }
 
 export async function markFilteredOut(
@@ -289,14 +311,11 @@ export async function markValidationFailed(
         ).rowCount,
         "filter",
       );
-    } else if (filter.rows[0]?.state !== "succeeded") {
+    } else if (filter.rows[0] && filter.rows[0].state !== "succeeded") {
       throw new Error("Invalid validation failure transition");
     }
-    await skipActions(client, runId);
-    await client.query(
-      "UPDATE run SET state = 'failed', finished_at = now(), error_code = $2, error_message = $3 WHERE id = $1",
-      [runId, code, message],
-    );
+
+    await failRun(client, runId, code, message);
   });
 }
 
@@ -363,6 +382,7 @@ export async function finishCalendarSucceeded(
       ).rowCount,
       "calendar success",
     );
+    await finishIfComplete(client, runId);
   });
 }
 
@@ -384,20 +404,7 @@ export async function finishCalendarRejected(
       ).rowCount,
       "calendar rejection",
     );
-    requireUpdated(
-      (
-        await client.query(
-          `UPDATE step_run SET state = 'skipped', finished_at = now()
-         WHERE run_id = $1 AND step_name = 'gmail' AND state = 'pending'`,
-          [runId],
-        )
-      ).rowCount,
-      "gmail skip",
-    );
-    await client.query(
-      "UPDATE run SET state = 'failed', finished_at = now(), error_code = $2, error_message = $3 WHERE id = $1",
-      [runId, code, message],
-    );
+    await failRun(client, runId, code, message);
   });
 }
 
@@ -440,10 +447,7 @@ export async function finishGmailSucceeded(
       ).rowCount,
       "gmail success",
     );
-    await client.query(
-      "UPDATE run SET state = 'succeeded', finished_at = now() WHERE id = $1",
-      [runId],
-    );
+    await finishIfComplete(client, runId);
   });
 }
 
@@ -465,10 +469,7 @@ export async function finishGmailRejected(
       ).rowCount,
       "gmail rejection",
     );
-    await client.query(
-      "UPDATE run SET state = 'partially_failed', finished_at = now(), error_code = $2, error_message = $3 WHERE id = $1",
-      [runId, code, message],
-    );
+    await failRun(client, runId, code, message);
   });
 }
 
@@ -486,18 +487,13 @@ export async function markGmailPreflightFailed(
           `UPDATE step_run SET state = 'failed', finished_at = now(),
            next_attempt_at = NULL, error_code = $2, error_message = $3
            WHERE run_id = $1 AND step_name = 'gmail' AND state = 'pending'
-             AND EXISTS (SELECT 1 FROM step_run WHERE run_id = $1
-               AND step_name = 'calendar' AND state = 'succeeded')`,
+             AND NOT EXISTS (SELECT 1 FROM step_run prior WHERE prior.run_id = $1 AND prior.position < step_run.position AND prior.state <> 'succeeded')`,
           [runId, code, message],
         )
       ).rowCount,
       "Gmail preflight failure",
     );
-    await client.query(
-      `UPDATE run SET state = 'partially_failed', finished_at = now(),
-       error_code = $2, error_message = $3 WHERE id = $1`,
-      [runId, code, message],
-    );
+    await failRun(client, runId, code, message);
   });
 }
 
@@ -655,20 +651,7 @@ export async function markCalendarUncertain(
       ).rowCount,
       "Calendar uncertain",
     );
-    requireUpdated(
-      (
-        await client.query(
-          `UPDATE step_run SET state = 'skipped', finished_at = now()
-           WHERE run_id = $1 AND step_name = 'gmail' AND state = 'pending'`,
-          [runId],
-        )
-      ).rowCount,
-      "Gmail skip",
-    );
-    await client.query(
-      "UPDATE run SET state = 'failed', finished_at = now(), error_code = $2, error_message = $3 WHERE id = $1",
-      [runId, code, message],
-    );
+    await failRun(client, runId, code, message);
   });
 }
 
@@ -684,18 +667,17 @@ export async function markGmailUncertain(
           `UPDATE step_run SET state = 'uncertain', uncertain_send_seen = true,
            finished_at = now(), next_attempt_at = NULL,
            error_code = 'gmail_outcome_unknown', error_message = 'Message may have been sent'
-           WHERE run_id = $1 AND step_name = 'gmail' AND state = 'running'
-             AND EXISTS (SELECT 1 FROM step_run WHERE run_id = $1 AND step_name = 'calendar' AND state = 'succeeded')`,
+           WHERE run_id = $1 AND step_name = 'gmail' AND state = 'running'`,
           [runId],
         )
       ).rowCount,
       "Gmail uncertain",
     );
-    await client.query(
-      `UPDATE run SET state = 'partially_failed', finished_at = now(),
-       error_code = 'gmail_outcome_unknown', error_message = 'Message may have been sent'
-       WHERE id = $1`,
-      [runId],
+    await failRun(
+      client,
+      runId,
+      "gmail_outcome_unknown",
+      "Message may have been sent",
     );
   });
 }
