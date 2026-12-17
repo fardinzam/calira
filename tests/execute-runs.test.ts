@@ -10,6 +10,7 @@ import {
   startCalendar,
   finishCalendarSucceeded,
   startGmail,
+  finishGmailSucceeded,
   getRunDetail,
   type CalendarClient,
   type CalendarLookupClient,
@@ -20,7 +21,12 @@ import {
   executePendingRuns,
 } from "../src/worker/execute-runs";
 import type { WorkflowStep } from "../src/lib/workflow-config";
-import { config, gmailStep, calendarStep } from "./workflow-fixtures";
+import {
+  config,
+  gmailStep,
+  calendarStep,
+  filterStep,
+} from "./workflow-fixtures";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error("Missing TEST_DATABASE_URL");
@@ -1183,6 +1189,135 @@ test("a Gmail-first crash requires acknowledgment and resumes later steps once",
         steps.map((step) => step.name),
       );
       assert.equal((await getRunDetail(runId, db))?.state, "succeeded");
+    }
+  });
+});
+
+test("all eight supported orders call only the selected services, in order", async () => {
+  await withSchema(async (db) => {
+    for (const actions of [
+      [gmailStep],
+      [calendarStep],
+      [gmailStep, calendarStep],
+      [calendarStep, gmailStep],
+    ]) {
+      for (const filtered of [false, true]) {
+        const steps = filtered ? [filterStep, ...actions] : actions;
+        const needsCalendar = actions.some((step) => step.name === "calendar");
+        const needsGmail = actions.some((step) => step.name === "gmail");
+        const { runId } = await queued(db, {
+          steps,
+          answers: {
+            name: answer("Alex"),
+            ...(filtered ? { request: answer("Other") } : {}),
+            ...(needsCalendar
+              ? { date: answer("2026-10-15"), time: answer("10:00") }
+              : {}),
+            ...(needsGmail ? { email: answer("alex@example.com") } : {}),
+          },
+        });
+        const calls: string[] = [];
+        let senderReads = 0;
+        await executePendingRuns(
+          {
+            lookupEvent: unexpectedLookup,
+            async insertEvent({ eventId }) {
+              calls.push("calendar");
+              return { ok: true, value: { eventId } };
+            },
+          },
+          {
+            async sendMessage() {
+              calls.push("gmail");
+              return { ok: true, value: { messageId: "sent" } };
+            },
+          },
+          db,
+          () => {
+            senderReads++;
+            return "owner@example.com";
+          },
+        );
+        assert.equal(senderReads, needsGmail ? 1 : 0);
+        assert.deepEqual(
+          calls,
+          actions.map((step) => step.name),
+        );
+        const detail = await getRunDetail(runId, db);
+        assert.equal(detail?.state, "succeeded");
+        assert.deepEqual(
+          detail?.steps.map((step) => step.name),
+          steps.map((step) => step.name),
+        );
+      }
+    }
+  });
+});
+
+test("restart after Gmail success needs no sender and only runs Calendar", async () => {
+  await withSchema(async (db) => {
+    const { runId } = await queued(db, { steps: [gmailStep, calendarStep] });
+    await claimNextRun(db);
+    await startGmail(runId, db);
+    await finishGmailSucceeded(runId, "sent", db);
+    const calls: string[] = [];
+    await executePendingRuns(
+      {
+        lookupEvent: unexpectedLookup,
+        async insertEvent({ eventId }) {
+          calls.push("calendar");
+          return { ok: true, value: { eventId } };
+        },
+      },
+      {
+        async sendMessage() {
+          calls.push("gmail");
+          throw new Error("Unexpected send");
+        },
+      },
+      db,
+      () => {
+        calls.push("sender");
+        throw new Error("Missing sender");
+      },
+    );
+    assert.deepEqual(calls, ["calendar"]);
+    assert.equal((await getRunDetail(runId, db))?.state, "succeeded");
+  });
+});
+
+test("filter mismatch and invalid later action both prevent a Gmail write", async () => {
+  await withSchema(async (db) => {
+    for (const steps of [
+      [filterStep, gmailStep],
+      [gmailStep, calendarStep],
+    ]) {
+      const { runId } = await queued(db, {
+        steps,
+        answers: answers({ date: answer("bad") }),
+      });
+      const calls: string[] = [];
+      await executePendingRuns(
+        { lookupEvent: unexpectedLookup, insertEvent: unexpectedLookup },
+        {
+          async sendMessage() {
+            calls.push("gmail");
+            throw new Error("Unexpected send");
+          },
+        },
+        db,
+        () => "owner@example.com",
+      );
+      assert.deepEqual(calls, []);
+      const detail = await getRunDetail(runId, db);
+      assert.equal(
+        detail?.state,
+        steps[0].name === "filter" ? "filtered_out" : "failed",
+      );
+      assert.equal(
+        detail?.steps.find((step) => step.name === "gmail")?.state,
+        "skipped",
+      );
     }
   });
 });

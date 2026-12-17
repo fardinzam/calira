@@ -107,3 +107,11 @@ The server and worker use the same authorized account and refresh access tokens 
 - **Decided:** Disabling pauses queued work; already running work finishes. Milestone 01 runs without a configuration snapshot remain detection history and are not eligible for action execution.
 - **Decided for Milestone 04:** Three total automatic action attempts with 1-minute and 5-minute delays; unresolved Calendar inserts stop for review, and uncertain Gmail sends require an explicit duplicate-risk acknowledgment before a manual Gmail-only retry. The [decision log](./decisions.md) records the reasons.
 - **Open:** Post-MVP app auth provider, multi-user token storage, and public OAuth verification/deployment approach.
+
+## Ordered workflow execution (demo release, 2026-12-16)
+
+The worker now supports an optional first filter followed by Gmail, Calendar or both in either order. This replaces the fixed execution order described above. `SavedConfig` accepts the original consultation format and the version 2 step list. The worker translates legacy mappings when reading them and leaves stored snapshots intact.
+
+Each response keeps the configuration captured during polling. Claiming a run creates one row per saved step. Migration 006 records the step position and preserves existing history. The worker checks the filter and validates all selected inputs before making external writes. It skips confirmed successes on restart and finishes the run with the final successful step.
+
+A failed action counts as a partial failure only after an earlier external action succeeded. An interrupted Gmail send requires explicit acknowledgment of duplicate risk before retry. A successful manual retry continues with any remaining actions. Calendar recovery still checks the reserved event ID before another insert.

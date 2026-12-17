@@ -34,3 +34,7 @@ Official sources for the 2026-10-10 choices: [Forms retrieval](https://developer
 - `product.md` also mentions a post-MVP Schedule tool. No behavior or priority has been decided for it.
 - Hosting, public OAuth verification, the app-auth provider, and the remaining technical choices marked **Open** in `architecture.md` are not requirements yet.
 - Record future changes as a new dated row explaining the reason and what changed. Do not rewrite earlier decisions to hide the change.
+
+## 2026-12-16 — Ordered steps for the demo
+
+Store a versioned list of steps in the existing workflow and run JSON. Keep one step per app and use a position column for execution order. This supports both Gmail and Calendar orders while retaining the existing run history, polling and recovery logic. Translate consultation workflows on read so previously queued runs retain their original inputs. Reserve the Sheets step name in migration 006 and defer its execution to Task 05.

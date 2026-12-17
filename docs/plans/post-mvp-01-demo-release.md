@@ -1,6 +1,6 @@
 # Calira demo release implementation plan
 
-**Status** — Tasks 01 and 02 verified on December 16, 2026. Tasks 03 through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
+**Status** — Tasks 01 through 03 verified on December 16, 2026. Tasks 04 through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
 
 **Goal** — By Thursday night, December 17, 2026, the owner can sign in, build a workflow from scratch, publish it, submit a Google Form and inspect the real results. Rehearse Friday morning before the December 18 afternoon demo.
 
@@ -124,18 +124,22 @@ This is the largest change. Prove each part independently before connecting the 
 
 **A. Configuration and mapping** — `src/lib/workflow-config.ts`, `src/lib/response-mapping.ts`, `src/lib/workflows.ts`, `src/lib/runs.ts`, `tests/workflow-config.test.ts`, `tests/response-mapping.test.ts`, `tests/workflows.test.ts` and `tests/workflow-fixtures.ts`.
 
-- [ ] Define `WorkflowConfig` as the versioned list above. Use a TypeScript union for the allowed step shapes. Extend `validateWorkflowConfig(value: unknown, form: FormMetadata): WorkflowConfig` to reject duplicate actions, misplaced filters, unsupported fields, unknown placeholders and missing inputs for selected steps only.
-- [ ] Read old consultation configurations as the equivalent ordered steps. Translate old placeholder names using the stored question IDs. Keep old drafts editable, old snapshots unchanged and runs without snapshots as history only.
-- [ ] Test a two-question Form sending Gmail alone, Calendar without a sender address, a renamed question retaining its ID, and a deleted question blocking publication. Evaluate the filter first, then validate all selected action inputs before the first external write.
+- [x] Define the versioned list as `OrderedWorkflowConfig`. Keep `WorkflowConfig` for the consultation editor and accept both through `SavedConfig`. Use a TypeScript union for the allowed step shapes. Extend `validateWorkflowConfig(value: unknown, form: FormMetadata): SavedConfig` to reject duplicate actions, misplaced filters, unsupported fields, unknown placeholders and missing inputs for selected steps only.
+- [x] Read old consultation configurations as the equivalent ordered steps. Translate old placeholder names using the stored question IDs. Keep old drafts editable, old snapshots unchanged and runs without snapshots as history only.
+- [x] Test a two-question Form sending Gmail alone, Calendar without a sender address, a renamed question retaining its ID, and a deleted question blocking publication. Evaluate the filter first, then validate all selected action inputs before the first external write.
 
 **B. Storage and execution** — `db/006_ordered_steps.sql`, `scripts/db-migrate.ts`, `src/lib/run-execution.ts`, `src/worker/execute-runs.ts`, `tests/migration.test.ts`, `tests/run-execution.test.ts` and `tests/execute-runs.test.ts`.
 
-- [ ] Add a position to `step_run`, backfill existing rows in Filter → Calendar → Gmail order and allow `sheets` in the name constraint. Keep the current primary key. Register migration 006 and test both fresh and populated databases, including a second migration run.
-- [ ] Create only the saved steps when claiming a run. Replace fixed predecessor checks in claiming, starting, completing, retrying and displaying steps. Read order from the run snapshot, including queued runs that have no step rows yet.
-- [ ] Run the first unfinished step when due. Skip confirmed successes, stop on failure and finish when the last action succeeds. A filter mismatch marks remaining actions skipped. An action failure after an earlier successful action is a partial failure. A successful filter alone does not count as an external action.
-- [ ] Preserve the worker lock, response deduplication, scheduled retries for definite rate-limit rejections, Calendar ID lookup and Gmail uncertainty warning. Permit an explicit Gmail retry even for Gmail alone. After success continue with any later pending steps. Never replay completed actions.
-- [ ] With fake Google clients, assert exact call order for Gmail alone, Calendar alone and both orders together. Test an edit after queuing, a restart after the first success, a failed second action, an uncertain send and a manual retry. Re-run the original consultation and polling tests.
-- [ ] Once migration tests pass, stop the worker, back up the demo database and apply 006 before testing the editor. Verify existing run IDs, step outcomes, retry times and polling cursors are intact. Use the updated worker from here on.
+- [x] Add a position to `step_run`, backfill existing rows in Filter → Calendar → Gmail order and allow `sheets` in the name constraint. Keep the current primary key. Register migration 006 and test both fresh and populated databases, including a second migration run.
+- [x] Create only the saved steps when claiming a run. Replace fixed predecessor checks in claiming, starting, completing, retrying and displaying steps. Read order from the run snapshot, including queued runs that have no step rows yet.
+- [x] Run the first unfinished step when due. Skip confirmed successes, stop on failure and finish when the last action succeeds. A filter mismatch marks remaining actions skipped. An action failure after an earlier successful action is a partial failure. A successful filter alone does not count as an external action.
+- [x] Preserve the worker lock, response deduplication, scheduled retries for definite rate-limit rejections, Calendar ID lookup and Gmail uncertainty warning. Permit an explicit Gmail retry even for Gmail alone. After success continue with any later pending steps. Never replay completed actions.
+- [x] With fake Google clients, assert exact call order for Gmail alone, Calendar alone and both orders together. Test an edit after queuing, a restart after the first success, a failed second action, an uncertain send and a manual retry. Re-run the original consultation and polling tests.
+- [x] Once migration tests pass, stop the worker, back up the demo database and apply 006 before testing the editor. Verify existing run IDs, step outcomes, retry times and polling cursors are intact. Use the updated worker from here on.
+
+**Verified December 16, 2026** — All 175 tests passed on a disposable database, including all eight step combinations with fake clients. Polling preserved the original order for a queued response and used the edited order for the next response. Lint, type checking and the production build passed. Live composed workflows still need verification after the canvas is connected.
+
+With the worker stopped and all workflows disabled, a private backup was saved and its table list checked. The first migration applied only 006. The second applied nothing. Both comparisons preserved all six workflows, six runs, nine step records and six polling records, including retry times and cursors. All nine backfilled positions matched the original order.
 
 **Checkpoint** — A simple Form can send an email without a consultation question or Calendar setup. An old saved workflow still runs. Keep Sheets out of the picker until 05 passes.
 

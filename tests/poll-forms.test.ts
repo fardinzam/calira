@@ -519,10 +519,22 @@ test("reordering a workflow cannot change a queued run", async () => {
       db,
       metadataFor(input.formId),
     );
+    await pollWorkflow(
+      id,
+      {
+        async listFormResponses() {
+          return { responses: [response("first", 1), response("second", 2)] };
+        },
+      },
+      db,
+    );
     const result = await db.query(
-      "SELECT config_snapshot FROM run WHERE workflow_id=$1",
+      "SELECT config_snapshot FROM run WHERE workflow_id=$1 ORDER BY response_id",
       [id],
     );
-    assert.deepEqual(result.rows[0].config_snapshot.config, original);
+    assert.deepEqual(
+      result.rows.map((row) => row.config_snapshot.config),
+      [original, { version: 2, steps: [calendarStep, gmailStep] }],
+    );
   });
 });
