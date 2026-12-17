@@ -25,36 +25,48 @@ export function runOutcome(run: RunSummary | Run) {
   return stateLabel(run.state);
 }
 
-export default function RunList({ runs }: { runs: Run[] }) {
-  if (runs.length === 0) {
+export default function RunList({ runs }: { runs: (Run | RunSummary)[] }) {
+  if (!runs.length)
     return (
-      <p className="mt-3 text-sm text-gray-700">No responses detected yet.</p>
+      <p className="rounded-lg border border-[#e8e2da] bg-white p-6 text-sm text-[#625b65]">
+        No responses detected yet.
+      </p>
     );
-  }
-
   return (
-    <ul className="mt-3 space-y-3">
-      {runs.map((run) => (
-        <li key={run.id} className="rounded border border-gray-300 p-4 text-sm">
-          <p>
-            Run ID:{" "}
-            <Link href={`/runs/${run.id}`} className="underline">
-              {run.id}
+    <ul className="divide-y divide-[#e8e2da] overflow-hidden rounded-lg border border-[#e8e2da] bg-white">
+      {runs.map((run) => {
+        const review =
+          run.state === "failed" || run.state === "partially_failed";
+        return (
+          <li key={run.id} className="p-5">
+            <Link
+              href={`/runs/${run.id}`}
+              className="flex flex-wrap items-center justify-between gap-3 hover:text-[#626A2A]"
+            >
+              <div className="min-w-0">
+                <h2 className="font-medium break-words">
+                  {"workflowName" in run ? run.workflowName : "Workflow run"}
+                </h2>
+                <p className="mt-1 text-xs text-[#625b65]">
+                  Submitted <RunTime date={run.lastSubmittedTime} />
+                </p>
+              </div>
+              <span
+                className={`rounded px-2 py-1 text-xs font-medium ${review ? "bg-[#fae8d8] text-[#9e481f]" : run.state === "succeeded" ? "bg-[#e9edda] text-[#3c4320]" : "bg-[#f3f0ea] text-[#625b65]"}`}
+              >
+                <span className="sr-only">State: </span>
+                {runOutcome(run)}
+              </span>
             </Link>
-          </p>
-          <p>Response ID: {run.responseId}</p>
-          <p>
-            Submitted:{" "}
-            <time dateTime={run.lastSubmittedTime.toISOString()}>
-              {run.lastSubmittedTime.toISOString()}
-            </time>
-          </p>
-          <p>
-            State: {run.state[0].toUpperCase()}
-            {run.state.slice(1).replaceAll("_", " ")}
-          </p>
-        </li>
-      ))}
+            <details className="mt-2 text-xs break-all text-[#625b65]">
+              <summary className="w-fit cursor-pointer">Identifiers</summary>Run
+              ID: {run.id}
+              <br />
+              Response ID: {run.responseId}
+            </details>
+          </li>
+        );
+      })}
     </ul>
   );
 }

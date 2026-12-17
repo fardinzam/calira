@@ -276,7 +276,7 @@ test("run page shows a detected queued response without answers", async () => {
     assert.ok(html.includes(responseId));
     assert.ok(renderToStaticMarkup(await Home()).includes(responseId));
     assert.ok(html.includes("2026-10-09T10:01:00.000Z"));
-    assert.match(html, /Queued/);
+    assert.match(html, /Detection history/);
     assert.doesNotMatch(
       html,
       /never-render-this-answer|Calendar event created|Email sent/,

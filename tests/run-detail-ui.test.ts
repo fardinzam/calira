@@ -44,7 +44,7 @@ test("run list shows readable terminal states", () => {
   };
   assert.match(
     renderToStaticMarkup(RunList({ runs: [run] })),
-    /State: Partially failed/,
+    /State: .*Partially failed/,
   );
 });
 
