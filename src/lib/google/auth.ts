@@ -6,6 +6,7 @@ export const googleScopes = [
   "https://www.googleapis.com/auth/forms.body.readonly",
   "https://www.googleapis.com/auth/calendar.events.owned",
   "https://www.googleapis.com/auth/gmail.send",
+  "https://www.googleapis.com/auth/spreadsheets",
 ];
 
 export function getGoogleSenderEmail(

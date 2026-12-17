@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getGoogleSenderEmail, googleScopes } from "../src/lib/google/auth";
 
-test("authorization requests only the four reference API scopes", () => {
+test("authorization requests only the five workflow scopes", () => {
   assert.deepEqual(googleScopes, [
     "https://www.googleapis.com/auth/forms.responses.readonly",
     "https://www.googleapis.com/auth/forms.body.readonly",
     "https://www.googleapis.com/auth/calendar.events.owned",
     "https://www.googleapis.com/auth/gmail.send",
+    "https://www.googleapis.com/auth/spreadsheets",
   ]);
 });
 
