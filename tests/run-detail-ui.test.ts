@@ -224,7 +224,7 @@ test("a successful run shows confirmed action IDs and qualified Gmail wording", 
   const html = await detailHtml(id);
   assert.match(html, /Event ID:[\s\S]*event-confirmed/);
   assert.match(html, /Message ID:[\s\S]*message-confirmed/);
-  assert.match(html, /Accepted for sending, not delivered/);
+  assert.match(html, /Accepted for sending. Delivery is unconfirmed/);
   assert.match(html, /2026-10-10T12:02:00.000Z/);
   assert.match(html, /2026-10-10T12:03:00.000Z/);
   assert.doesNotMatch(

@@ -54,6 +54,8 @@ export type GmailClient = {
 };
 
 export type RunDetail = {
+  workflowId: string;
+  workflowName: string;
   id: string;
   responseId: string;
   submittedAt: Date;
@@ -816,6 +818,8 @@ export async function withWorkerLock<T>(
 }
 
 type DetailRow = {
+  workflow_id: string;
+  workflow_name: string;
   config_snapshot: unknown;
   id: string;
   response_id: string;
@@ -846,7 +850,7 @@ export async function getRunDetail(
   const result = await db.query<DetailRow>(
     `SELECT r.id, r.response_id, r.last_submitted_time, r.state AS run_state,
             r.config_snapshot, r.config_snapshot IS NULL AS detection_only,
-            w.enabled AS workflow_enabled,
+            w.enabled AS workflow_enabled,w.id AS workflow_id,w.name AS workflow_name,
             r.error_code AS run_error_code, r.error_message AS run_error_message,
             s.step_name, s.state AS step_state, s.attempt_count, s.next_attempt_at,
             s.started_at AS step_started_at, s.finished_at AS step_finished_at,
@@ -935,6 +939,8 @@ export async function getRunDetail(
   }
   return {
     id: first.id,
+    workflowId: first.workflow_id,
+    workflowName: first.workflow_name,
     responseId: first.response_id,
     submittedAt: first.last_submitted_time,
     state: first.run_state,
