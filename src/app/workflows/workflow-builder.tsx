@@ -1499,6 +1499,8 @@ export default function WorkflowBuilder({
 }
 
 function CanvasViewport({ children }: { children: React.ReactNode }) {
+  const [panWheel, setPanWheel] = useState(false);
+
   return (
     <section
       aria-label="Workflow canvas"
@@ -1507,19 +1509,46 @@ function CanvasViewport({ children }: { children: React.ReactNode }) {
       <TransformWrapper
         limitToBounds={false}
         panning={{ excluded: ["button"], velocityDisabled: true }}
-        wheel={{ disabled: true }}
-        pinch={{ disabled: true }}
+        minScale={0.25}
+        maxScale={2}
+        disablePadding
+        smooth
+        wheel={{ wheelDisabled: panWheel, step: 0.003 }}
+        trackPadPanning={{ disabled: !panWheel, velocityDisabled: true }}
+        onTransform={({ instance }, { positionX, positionY, scale }) => {
+          const surface = instance.wrapperComponent;
+          if (!surface) return;
+          surface.style.backgroundPosition = `${positionX}px ${positionY}px`;
+          surface.style.backgroundSize = `${24 * scale}px ${24 * scale}px`;
+        }}
         doubleClick={{ disabled: true }}
       >
         <TransformComponent
-          infinite
-          wrapperStyle={{ width: "100%", height: "100%" }}
+          wrapperStyle={{
+            width: "100%",
+            height: "100%",
+            backgroundImage: "radial-gradient(#d6d0c6 0.9px, transparent 1px)",
+            backgroundSize: "24px 24px",
+            overscrollBehavior: "contain",
+          }}
           contentStyle={{ width: "100%" }}
           wrapperClass="cursor-grab active:cursor-grabbing select-none [&_button]:cursor-pointer"
         >
           {children}
         </TransformComponent>
       </TransformWrapper>
+      <label className="absolute right-4 bottom-4 flex items-center gap-2 rounded-lg border border-[#e8e2da] bg-[#fffdf9] px-3 py-2 text-xs text-[#625b65] shadow-sm">
+        Wheel
+        <select
+          aria-label="Wheel action"
+          className={`rounded text-sm font-medium text-[#211b22] ${focus}`}
+          value={panWheel ? "pan" : "zoom"}
+          onChange={(event) => setPanWheel(event.target.value === "pan")}
+        >
+          <option value="zoom">Zoom</option>
+          <option value="pan">Pan</option>
+        </select>
+      </label>
     </section>
   );
 }
