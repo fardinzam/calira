@@ -261,6 +261,20 @@ export default function WorkflowBuilder({
   const [showStatus, setShowStatus] = useState(true);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const publishDialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!selectedId) return;
+    function dismiss(event: KeyboardEvent) {
+      if (
+        event.key === "Escape" &&
+        !dialogRef.current?.open &&
+        !publishDialogRef.current?.open
+      )
+        setSelectedId(null);
+    }
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [selectedId]);
+
   const { name, steps } = editor;
   const selectedIndex = steps.findIndex((step) => step.id === selectedId);
   const selectedStep = steps[selectedIndex];
@@ -1036,11 +1050,8 @@ export default function WorkflowBuilder({
           </aside>
         )}
 
-        <CanvasViewport>
+        <CanvasViewport onDeselect={() => setSelectedId(null)}>
           <div className="mx-auto flex w-full max-w-[650px] flex-col items-center px-5 py-8 sm:px-8 sm:py-12">
-            <div className="mb-8 rounded-md border border-[#e8e2da] bg-[#fffdf9] px-3 py-1.5 text-xs text-[#625b65]">
-              When this happens, run the steps below
-            </div>
             {steps.map((step, index) => {
               const operation = operationFor(step);
               const selected = selectedId === step.id;
@@ -1582,7 +1593,13 @@ export default function WorkflowBuilder({
   );
 }
 
-function CanvasViewport({ children }: { children: React.ReactNode }) {
+function CanvasViewport({
+  children,
+  onDeselect,
+}: {
+  children: React.ReactNode;
+  onDeselect: () => void;
+}) {
   const [panWheel, setPanWheel] = useState(false);
   const view = useRef<ReactZoomPanPinchContentRef>(null);
   const controls = useRef<HTMLDivElement>(null);
@@ -1630,6 +1647,15 @@ function CanvasViewport({ children }: { children: React.ReactNode }) {
         doubleClick={{ disabled: true }}
       >
         <TransformComponent
+          wrapperProps={{
+            onClick: (event) => {
+              if (
+                event.target instanceof Element &&
+                !event.target.closest("button")
+              )
+                onDeselect();
+            },
+          }}
           wrapperStyle={{
             width: "100%",
             height: "100%",
@@ -1703,8 +1729,8 @@ function CanvasViewport({ children }: { children: React.ReactNode }) {
             value={panWheel ? "pan" : "zoom"}
             onChange={(event) => setPanWheel(event.target.value === "pan")}
           >
-            <option value="zoom">Zoom</option>
-            <option value="pan">Pan</option>
+            <option value="zoom">Mouse</option>
+            <option value="pan">Trackpad</option>
           </select>
         </label>
       </div>

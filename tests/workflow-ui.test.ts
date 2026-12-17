@@ -443,6 +443,8 @@ test("new canvas starts with a single Forms trigger", async () => {
   assert.match(html.split("<dialog")[0], /New response/);
   assert.match(html, /cursor-grab/);
   assert.match(html, /aria-label="Wheel action"/);
+  assert.match(html, />Mouse<.*>Trackpad</);
+  assert.doesNotMatch(html, /When this happens/);
   for (const label of ["Zoom out", "Zoom in", "Fit workflow", "Reset view"])
     assert.ok(html.includes(`aria-label="${label}"`));
   assert.match(html, /100%/);
