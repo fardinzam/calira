@@ -1,0 +1,398 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  CheckCircle,
+  ClockCounterClockwise,
+  House,
+  PlugsConnected,
+  Plus,
+  SquaresFour,
+  Cards,
+  WarningCircle,
+} from "@phosphor-icons/react/dist/ssr";
+
+export const metadata: Metadata = { title: "Workspace — Calira" };
+
+const workflows = [
+  {
+    name: "Payment follow-up",
+    purpose: "Record a payment and send a customer update",
+    apps: ["Stripe", "Google Sheets", "Gmail"],
+    status: "Active",
+    lastRun: "10:42 AM",
+  },
+  {
+    name: "New request handoff",
+    purpose: "Turn a response into a task and team message",
+    apps: ["Google Forms", "Notion", "Slack"],
+    status: "Active",
+    lastRun: "9:18 AM",
+  },
+  {
+    name: "Calendar planning",
+    purpose: "Create an event from a new planning row",
+    apps: ["Google Sheets", "Google Calendar"],
+    status: "Draft",
+    lastRun: "—",
+  },
+];
+
+const activity = [
+  {
+    name: "Payment follow-up",
+    detail: "Gmail message sent",
+    time: "10:42 AM",
+    state: "completed",
+  },
+  {
+    name: "New request handoff",
+    detail: "Condition did not match; actions skipped",
+    time: "9:18 AM",
+    state: "skipped",
+  },
+  {
+    name: "Payment follow-up",
+    detail: "Google Sheets step needs review",
+    time: "Yesterday",
+    state: "attention",
+  },
+];
+
+const appStyle: Record<string, [string, string]> = {
+  Stripe: ["S", "bg-[#635bff] text-white"],
+  "Google Sheets": ["S", "bg-[#188038] text-white"],
+  Gmail: ["M", "bg-[#fbe9e7] text-[#a63328]"],
+  "Google Forms": ["F", "bg-[#7248b9] text-white"],
+  Notion: ["N", "bg-[#211b22] text-white"],
+  Slack: ["#", "bg-[#4a154b] text-white"],
+  "Google Calendar": ["31", "bg-[#e7efff] text-[#2760b5]"],
+};
+
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#626A2A]";
+
+function AppMark({ name }: { name: string }) {
+  const [mark, color] = appStyle[name];
+  return (
+    <span
+      title={name}
+      aria-label={name}
+      className={`inline-flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[10px] font-bold ${color}`}
+    >
+      {mark}
+    </span>
+  );
+}
+
+function ConnectionsView() {
+  return (
+    <section className="mx-auto max-w-[1260px] px-5 py-10 sm:px-8 lg:px-10">
+      <h1 className="text-[clamp(1.8rem,3vw,2.4rem)] font-medium tracking-[-0.045em]">
+        Manage connections
+      </h1>
+      <p className="mt-2 max-w-xl text-sm leading-6 text-[#625b65]">
+        Manage the app accounts your workflows use.
+      </p>
+      <div className="mt-8 rounded-lg border border-[#e8e2da] bg-white px-6 py-12 text-center">
+        <PlugsConnected
+          size={32}
+          className="mx-auto text-[#626A2A]"
+          aria-hidden="true"
+        />
+        <h2 className="mt-4 text-lg font-medium">No app connections yet</h2>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#625b65]">
+          Connected accounts will appear here when account authorization is
+          available.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function TemplatesView() {
+  return (
+    <section className="mx-auto max-w-[1260px] px-5 py-10 sm:px-8 lg:px-10">
+      <h1 className="text-[clamp(1.8rem,3vw,2.4rem)] font-medium tracking-[-0.045em]">
+        Templates
+      </h1>
+      <p className="mt-2 max-w-xl text-sm leading-6 text-[#625b65]">
+        Starting points for routine work across your apps.
+      </p>
+      <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {workflows.map((workflow) => (
+          <article
+            key={workflow.name}
+            className="rounded-lg border border-[#e8e2da] bg-white p-5"
+          >
+            <div className="flex items-center gap-1.5">
+              {workflow.apps.map((app) => (
+                <AppMark key={app} name={app} />
+              ))}
+            </div>
+            <h2 className="mt-5 text-lg font-medium">{workflow.name}</h2>
+            <p className="mt-2 text-sm leading-6 text-[#625b65]">
+              {workflow.purpose}.
+            </p>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
+  const { view } = await searchParams;
+  return (
+    <main className="min-h-svh bg-[#fffdf9] text-[#211b22]">
+      <div className="mx-auto flex min-h-svh max-w-[1600px] flex-col lg:flex-row">
+        <aside className="border-b border-[#e8e2da] bg-[#f3f0ea] lg:flex lg:w-[224px] lg:shrink-0 lg:flex-col lg:border-r lg:border-b-0">
+          <div className="flex items-center justify-between px-5 py-5 lg:px-6 lg:py-7">
+            <Link
+              href="/"
+              aria-label="Calira landing page"
+              className={`text-[27px] leading-none font-black tracking-[-0.07em] ${focus}`}
+            >
+              calira<span className="text-[#626A2A]">.</span>
+            </Link>
+          </div>
+          <nav
+            aria-label="Workspace navigation"
+            className="flex gap-1 overflow-x-auto px-4 pb-4 text-sm lg:mt-7 lg:flex-col lg:overflow-visible lg:px-3"
+          >
+            <Link
+              href="/home"
+              aria-current={!view ? "page" : undefined}
+              className={`flex shrink-0 items-center gap-3 rounded-md px-3 py-2.5 font-medium ${!view ? "bg-[#e2e7ce] text-[#3c4320]" : "text-[#625b65] hover:bg-[#e8e2da]"} ${focus}`}
+            >
+              <House size={19} aria-hidden="true" />
+              Home
+            </Link>
+            <Link
+              href="/home#workflows"
+              className={`flex shrink-0 items-center gap-3 rounded-md px-3 py-2.5 text-[#625b65] hover:bg-[#e8e2da] hover:text-[#211b22] ${focus}`}
+            >
+              <SquaresFour size={19} aria-hidden="true" />
+              Workflows
+            </Link>
+            <Link
+              href="/home#activity"
+              className={`flex shrink-0 items-center gap-3 rounded-md px-3 py-2.5 text-[#625b65] hover:bg-[#e8e2da] hover:text-[#211b22] ${focus}`}
+            >
+              <ClockCounterClockwise size={19} aria-hidden="true" />
+              Activity
+            </Link>
+            <Link
+              href="/home?view=connections"
+              aria-current={view === "connections" ? "page" : undefined}
+              className={`flex shrink-0 items-center gap-3 rounded-md px-3 py-2.5 text-sm ${view === "connections" ? "bg-[#e2e7ce] font-medium text-[#3c4320]" : "text-[#625b65] hover:bg-[#e8e2da] hover:text-[#211b22]"} ${focus}`}
+            >
+              <PlugsConnected size={19} aria-hidden="true" />
+              Manage connections
+            </Link>
+            <Link
+              href="/home?view=templates"
+              aria-current={view === "templates" ? "page" : undefined}
+              className={`flex shrink-0 items-center gap-3 rounded-md px-3 py-2.5 text-sm ${view === "templates" ? "bg-[#e2e7ce] font-medium text-[#3c4320]" : "text-[#625b65] hover:bg-[#e8e2da] hover:text-[#211b22]"} ${focus}`}
+            >
+              <Cards size={19} aria-hidden="true" />
+              Templates
+            </Link>
+          </nav>
+          <div className="mt-auto hidden border-t border-[#e0d9cf] px-6 py-6 lg:block">
+            <Link
+              href="/mvp"
+              className={`inline-flex items-center gap-1 text-sm font-medium text-[#4c5420] underline underline-offset-4 ${focus}`}
+            >
+              Live MVP overview
+              <ArrowUpRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+        </aside>
+
+        <div className="min-w-0 flex-1">
+          <header className="flex min-h-16 items-center justify-between gap-4 border-b border-[#e8e2da] px-5 sm:px-8 lg:px-10">
+            <p className="text-sm font-medium">Workspace</p>
+          </header>
+
+          {view === "connections" ? (
+            <ConnectionsView />
+          ) : view === "templates" ? (
+            <TemplatesView />
+          ) : (
+            <div className="mx-auto max-w-[1260px] px-5 pb-20 pt-8 sm:px-8 lg:px-10 lg:pt-10">
+              <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_330px] xl:gap-9">
+                <section
+                  id="workflows"
+                  aria-labelledby="workflows-heading"
+                  className="min-w-0 scroll-mt-6"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <h1
+                      id="workflows-heading"
+                      className="text-[clamp(1.8rem,3vw,2.4rem)] leading-tight font-medium tracking-[-0.045em]"
+                    >
+                      Your workflows
+                    </h1>
+                    <Link
+                      href="/builder-preview"
+                      className={`inline-flex items-center gap-2 rounded-md bg-[#626A2A] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#4c5420] ${focus}`}
+                    >
+                      <Plus size={17} weight="bold" aria-hidden="true" />
+                      Create workflow
+                    </Link>
+                  </div>
+                  <div className="mt-7 overflow-hidden rounded-lg border border-[#e8e2da] bg-white">
+                    <div className="flex items-center justify-between border-b border-[#e8e2da] bg-[#faf8f4] px-5 py-3 text-xs text-[#625b65]">
+                      <span>All workflows</span>
+                      <span>{workflows.length} total</span>
+                    </div>
+                    <div className="divide-y divide-[#e8e2da]">
+                      {workflows.map((workflow) => (
+                        <article
+                          key={workflow.name}
+                          className="grid gap-3 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_100px] sm:items-center"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <h2 className="font-medium tracking-[-0.015em]">
+                                {workflow.name}
+                              </h2>
+                              <span
+                                className={`rounded px-2 py-0.5 text-[11px] font-medium ${workflow.status === "Active" ? "bg-[#e9edda] text-[#3c4320]" : "bg-[#f3f0ea] text-[#625b65]"}`}
+                              >
+                                {workflow.status}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-sm leading-5 text-[#625b65]">
+                              {workflow.purpose}
+                            </p>
+                            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                              {workflow.apps.map((app, index) => (
+                                <span
+                                  key={app}
+                                  className="flex items-center gap-1.5"
+                                >
+                                  {index > 0 && (
+                                    <ArrowRight
+                                      size={13}
+                                      className="text-[#817781]"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <AppMark name={app} />
+                                </span>
+                              ))}
+                              <span className="ml-2 text-xs text-[#817781]">
+                                {workflow.apps.join(" → ")}
+                              </span>
+                            </div>
+                          </div>
+                          <p className="text-xs leading-5 text-[#817781] sm:text-right">
+                            <span className="block text-[#625b65] sm:mb-1">
+                              Last run
+                            </span>
+                            {workflow.lastRun}
+                          </p>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+
+                <div className="space-y-9">
+                  <section
+                    aria-label="Workspace status"
+                    className="rounded-lg border border-[#e8e2da] bg-white"
+                  >
+                    <h2 className="border-b border-[#e8e2da] px-5 py-3 text-sm font-medium">
+                      Workspace status
+                    </h2>
+                    <dl className="grid grid-cols-3 divide-x divide-[#e8e2da] py-4 text-center">
+                      <div>
+                        <dt className="text-xs text-[#817781]">Active</dt>
+                        <dd className="mt-1 text-xl font-medium">2</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-[#817781]">Draft</dt>
+                        <dd className="mt-1 text-xl font-medium">1</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-[#817781]">Needs review</dt>
+                        <dd className="mt-1 text-xl font-medium text-[#9e481f]">
+                          1
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+
+                  <section
+                    id="activity"
+                    aria-labelledby="activity-heading"
+                    className="scroll-mt-6"
+                  >
+                    <div className="border-b border-[#e8e2da] pb-4">
+                      <h2
+                        id="activity-heading"
+                        className="text-lg font-medium tracking-[-0.025em]"
+                      >
+                        Recent activity
+                      </h2>
+                    </div>
+                    <ol className="divide-y divide-[#e8e2da]">
+                      {activity.map((item) => (
+                        <li
+                          key={`${item.name}-${item.time}`}
+                          className="flex gap-3 py-4"
+                        >
+                          <span
+                            className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md ${item.state === "attention" ? "bg-[#fae8d8] text-[#9e481f]" : item.state === "skipped" ? "bg-[#f3f0ea] text-[#817781]" : "bg-[#e9edda] text-[#4c5420]"}`}
+                          >
+                            {item.state === "attention" ? (
+                              <WarningCircle size={19} aria-hidden="true" />
+                            ) : item.state === "skipped" ? (
+                              <ClockCounterClockwise
+                                size={19}
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <CheckCircle size={19} aria-hidden="true" />
+                            )}
+                          </span>
+                          <div>
+                            <p className="text-sm font-medium">{item.name}</p>
+                            <p className="mt-1 text-sm leading-5 text-[#625b65]">
+                              {item.detail}
+                            </p>
+                            <p className="mt-1 text-xs text-[#817781]">
+                              {item.time}
+                            </p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                </div>
+              </div>
+
+              <div className="mt-14 flex flex-wrap items-center justify-between gap-3 border-t border-[#e8e2da] pt-5 text-sm text-[#625b65]">
+                <Link
+                  href="/mvp"
+                  className={`inline-flex items-center gap-1 font-medium text-[#4c5420] underline underline-offset-4 ${focus}`}
+                >
+                  Open live MVP overview
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}

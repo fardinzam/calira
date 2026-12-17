@@ -21,7 +21,7 @@ export default async function EditWorkflow({
 
   return (
     <main className="mx-auto max-w-3xl p-8">
-      <Link href="/" className="text-sm underline">
+      <Link href="/mvp" className="text-sm underline">
         Home
       </Link>
       <h1 className="mt-6 text-2xl font-semibold">Edit {workflow.name}</h1>

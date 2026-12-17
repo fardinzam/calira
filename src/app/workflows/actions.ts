@@ -108,7 +108,7 @@ export async function createWorkflow(formData: FormData): Promise<void> {
     }
     redirect("/workflows/new?error=save");
   }
-  redirect("/");
+  redirect("/mvp");
 }
 
 export async function toggleWorkflow(formData: FormData): Promise<void> {
@@ -119,7 +119,7 @@ export async function toggleWorkflow(formData: FormData): Promise<void> {
     !id ||
     (enabled !== "true" && enabled !== "false")
   ) {
-    redirect("/?error=update");
+    redirect("/mvp?error=update");
   }
   let errorCode = "";
   try {
@@ -149,6 +149,6 @@ export async function toggleWorkflow(formData: FormData): Promise<void> {
             ? "configuration"
             : "update";
   }
-  if (errorCode) redirect(`/?error=${errorCode}`);
-  redirect("/");
+  if (errorCode) redirect(`/mvp?error=${errorCode}`);
+  redirect("/mvp");
 }

@@ -8,7 +8,7 @@ export default async function RunsPage() {
   const runs = await listRuns();
   return (
     <main className="mx-auto max-w-4xl p-8">
-      <Link href="/" className="text-sm underline">
+      <Link href="/mvp" className="text-sm underline">
         Home
       </Link>
       <h1 className="mt-6 text-2xl font-semibold">Runs</h1>

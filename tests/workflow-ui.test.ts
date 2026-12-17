@@ -560,7 +560,7 @@ test("home shows incomplete legacy workflow and rejects enable without Google ac
       (error: unknown) =>
         error instanceof Error &&
         "digest" in error &&
-        String(error.digest).includes("/?error=incomplete"),
+        String(error.digest).includes("/mvp?error=incomplete"),
     );
     assert.equal(
       (await db.query("SELECT enabled FROM workflow WHERE id = $1", [saved.id]))
@@ -646,7 +646,7 @@ test("enable rejects a Form whose current choices no longer match the saved conf
         (error: unknown) =>
           error instanceof Error &&
           "digest" in error &&
-          String(error.digest).includes("/?error=configuration"),
+          String(error.digest).includes("/mvp?error=configuration"),
       );
     });
     assert.equal(
