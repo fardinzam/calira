@@ -440,6 +440,11 @@ test("new canvas starts with a single Forms trigger", async () => {
     await NewWorkflow({ searchParams: Promise.resolve({}) }),
   );
   assert.match(html.split("<dialog")[0], /New response/);
+  assert.match(html, /cursor-grab/);
+  assert.match(html, /aria-label="Wheel action"/);
+  for (const label of ["Zoom out", "Zoom in", "Fit workflow", "Reset view"])
+    assert.ok(html.includes(`aria-label="${label}"`));
+  assert.match(html, /100%/);
   assert.match(html, /name="formId"/);
   assert.match(html, /Load questions/);
   assert.match(html, /Save draft/);
@@ -619,6 +624,8 @@ test("overview and edit page show a complete workflow enabled and disabled after
           await EditWorkflow({ params: Promise.resolve({ id: saved.id }) }),
         );
         assert.match(edit, /Published/);
+        assert.doesNotMatch(edit, /data-move-index="\d+"/);
+        assert.match(edit, /aria-label="Fit workflow"/);
         assert.match(edit, /Pause/);
         await assert.rejects(
           toggleWorkflow(toggleData(saved.id, false)),

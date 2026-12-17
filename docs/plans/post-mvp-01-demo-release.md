@@ -1,6 +1,6 @@
 # Calira demo release implementation plan
 
-**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B and Tasks 05 through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
+**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B is implemented with a physical trackpad check pending. Tasks 05 through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
 
 **Goal** — By Thursday night, December 17, 2026, the owner can sign in, build a workflow from scratch, publish it, submit a Google Form and inspect the real results. Rehearse Friday morning before the December 18 afternoon demo.
 
@@ -163,13 +163,19 @@ In the production build on a second disposable database, the editor loaded six q
 
 **Files** — Use the canvas component connected in 04, now `src/app/workflows/workflow-builder.tsx`. Update `package.json` and `package-lock.json` only if adding a library.
 
-- [ ] Try `react-zoom-pan-pinch` on the workflow area first. Check that it works with the installed React version and existing step dragging before adopting it. Keep the toolbar, side panels, dialogs and zoom controls fixed.
-- [ ] Drag empty canvas space to pan. Show a grab cursor on the background and a grabbing cursor during a drag. Keep step dragging for reordering. Clicking a step still opens its settings.
-- [ ] Support two-finger trackpad panning, pinch-to-zoom and mouse-wheel zoom over the canvas. Zoom smoothly around the pointer and move and scale the dotted grid with the steps. Keep normal scrolling in panels and dialogs.
-- [ ] If the presentation browser treats wheel scrolling and trackpad panning alike, offer an explicit wheel setting for Pan or Zoom. Avoid guessing which device the user has.
-- [ ] Add floating, keyboard-accessible zoom out and zoom in buttons with a live percentage. **Fit** centers the entire workflow inside the visible canvas with padding, accounting for open panels. **Reset** returns to 100% with the trigger centered near the top.
+- [x] Try `react-zoom-pan-pinch` on the workflow area first. Check that it works with the installed React version and existing step dragging before adopting it. Keep the toolbar, side panels, dialogs and zoom controls fixed.
+- [x] Drag empty canvas space to pan. Show a grab cursor on the background and a grabbing cursor during a drag. Keep step dragging for reordering. Clicking a step still opens its settings.
+- [x] Support two-finger trackpad panning, pinch-to-zoom and mouse-wheel zoom over the canvas. Zoom smoothly around the pointer and move and scale the dotted grid with the steps. Keep normal scrolling in panels and dialogs.
+- [x] If the presentation browser treats wheel scrolling and trackpad panning alike, offer an explicit wheel setting for Pan or Zoom. Avoid guessing which device the user has.
+- [x] Add floating, keyboard-accessible zoom out and zoom in buttons with a live percentage. **Fit** centers the entire workflow inside the visible canvas with padding, accounting for open panels. **Reset** returns to 100% with the trigger centered near the top.
 - [ ] On the presentation laptop, test a short workflow and the longest supported workflow with a mouse and trackpad. Pan and zoom, open the settings panel, fit, reset and edit a field. Confirm the controls remain reachable and the browser page stays at its original zoom.
-- [ ] Reorder actions while zoomed out and zoomed in. Pan, then press Undo once. It should undo the reorder. Save, reopen and check that only intentional workflow edits persisted.
+- [x] Reorder actions while zoomed out and zoomed in. Pan, then press Undo once. It should undo the reorder. Save, reopen and check that only intentional workflow edits persisted.
+
+**Browser verification on December 17, 2026** — Tested the two-step and four-step workflows on a disposable database with the worker off. The canvas uses `react-zoom-pan-pinch` 4.4.0. Choose **Wheel → Pan** for two-finger scrolling or **Wheel → Zoom** for pointer-centered wheel zoom. Zoom is the default. The browser check reached 25% and 200%. Scrolling the settings panel left the canvas in place.
+
+Fit framed the four-step workflow at 77% with Calendar settings open. Dragging Gmail ahead of Calendar worked at 77% and 127%. After panning, one Undo restored the previous order and preserved the view. Saving and reloading retained the edited order at the default 100% view. The stored configuration contained only `version` and `steps`. Keyboard Reset preserved the edited Gmail subject and selection on the short workflow.
+
+**Rehearsal check** — Browser automation exercised pointer and wheel events. Check physical trackpad pinch and two-finger pan on the presentation laptop, including that browser zoom stays unchanged.
 
 **Checkpoint** — The owner can fit the entire workflow on screen, zoom into an action, edit it and return to the overview without losing the selection or moving a step by accident.
 
@@ -244,6 +250,6 @@ The operability plan proposes `006_worker_status`. If this release ships `006_or
 | Database recovery and migration checks                            | Passed locally on 2026-12-16. Four migration tests passed. |
 | Automated tests, typecheck, formatting, lint and build            | Pending                                                    |
 | Live Google operations and filtered submission                    | Original flow passed 2026-12-16. Composed flows pending.   |
-| Canvas gestures, controls and reordering at different zoom levels | Pending                                                    |
+| Canvas gestures, controls and reordering at different zoom levels | Browser passed. Physical trackpad check pending.           |
 | Login, access denial, editing and restart rehearsal               | Pending                                                    |
 | Deferred items, critic findings and owner review                  | Pending                                                    |
