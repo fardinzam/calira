@@ -1,1 +1,83 @@
 @import "tailwindcss";
+
+html:has(#landing-page) {
+  scroll-behavior: smooth;
+}
+
+@keyframes integration-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.integration-marquee {
+  animation: integration-marquee 30s linear infinite;
+}
+
+.demo-dialog::backdrop {
+  background: rgb(33 27 34 / 75%);
+}
+
+@keyframes example-outline {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.example-progress {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: example-outline 7s linear forwards;
+}
+
+.example-progress-paused {
+  animation-play-state: paused;
+}
+
+.faq-answer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 350ms ease,
+    opacity 250ms ease;
+}
+
+.faq-answer-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.faq-answer > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.faq-symbol {
+  display: inline-block;
+  transition: transform 220ms ease-out;
+}
+
+.faq-symbol-open {
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(#landing-page) {
+    scroll-behavior: auto;
+  }
+
+  .integration-marquee {
+    animation: none;
+  }
+
+  .example-progress {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  .faq-answer,
+  .faq-symbol {
+    transition: none;
+  }
+}

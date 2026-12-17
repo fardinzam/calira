@@ -18,7 +18,7 @@ const db = new Pool({ connectionString });
 after(() => db.end());
 
 const actions = import("../src/app/workflows/actions");
-const homePage = import("../src/app/page");
+const overviewPage = import("../src/app/mvp/page");
 const newWorkflowPage = import("../src/app/workflows/new/page");
 const editWorkflowPage = import("../src/app/workflows/[id]/page");
 const runsPage = import("../src/app/runs/page");
@@ -180,9 +180,9 @@ test("setup rejects blank values and shows a safe save error", async () => {
   );
 });
 
-test("setup saves an incomplete workflow and home rejects enablement", async () => {
+test("setup saves an incomplete workflow and overview rejects enablement", async () => {
   const { createWorkflow, toggleWorkflow } = await actions;
-  const { default: Home } = await homePage;
+  const { default: Home } = await overviewPage;
   const marker = `ui-${crypto.randomUUID()}`;
   const form = new FormData();
   form.set("name", "  Consultations  ");
@@ -242,7 +242,7 @@ test("run list always shows an empty state for no runs", async () => {
 
 test("run page shows a detected queued response without answers", async () => {
   const { default: RunsPage } = await runsPage;
-  const { default: Home } = await homePage;
+  const { default: Home } = await overviewPage;
   const marker = `ui-${crypto.randomUUID()}`;
   const workflow = await saveWorkflow({ name: "UI runs", formId: marker }, db);
   try {
@@ -487,29 +487,32 @@ test("metadata and save actions return safe errors for blank setup", async () =>
   assert.deepEqual(result, { error: "Workflow name is required" });
 });
 
-test("home explains the consultation flow and run states", async () => {
-  const { default: Home } = await homePage;
-  const html = renderToStaticMarkup(
-    await Home({ searchParams: Promise.resolve({ error: "configuration" }) }),
-  );
-  assert.match(html, /consultation request/i);
-  assert.match(html, /Google Forms/);
-  assert.match(html, /Filter/);
-  assert.match(html, /Google Calendar/);
-  assert.match(html, /Gmail/);
-  assert.match(html, /eligible runs are processed by the worker/);
+test("home presents workflow composition without the workspace panel", async () => {
+  const { default: Home } = await import("../src/app/page");
+  const html = renderToStaticMarkup(await Home());
+  assert.match(html, /<nav[^>]+aria-label="Primary"/);
+  assert.match(html, /id="how-it-works"/);
+  assert.match(html, /id="integrations"/);
+  assert.match(html, /id="examples"/);
+  assert.doesNotMatch(html, /id="workspace"|Open current workspace/);
+  assert.match(html, /Log in/);
+  assert.match(html, /Sign up/);
+  assert.match(html, /View demo/);
+  assert.match(html, /integration-marquee/);
+  assert.match(html, /drag-and-drop/i);
+  assert.match(html, /Stripe/);
+  assert.match(html, /Sheets/);
+  assert.match(html, /Slack/);
+  assert.doesNotMatch(html, /For consultation requests/i);
   assert.match(html, /href="\/workflows\/new"/);
-  assert.match(html, /href="\/runs"/);
-  assert.match(html, /Review the workflow configuration/);
-  assert.match(
-    html,
-    /Older runs without a configuration snapshot remain detection history/,
-  );
+  assert.doesNotMatch(html, /A small catalog\. A lot of ways/);
+  assert.doesNotMatch(html, /You should know what your automation did/);
+  assert.match(html, /FAQs/);
   assert.doesNotMatch(html, /Earlier queued runs remain detection history/);
   assert.doesNotMatch(html, /action-ready|appointment confirmed/i);
 });
 
-test("home shows an empty state in an isolated schema without touching existing workflows", async () => {
+test("overview shows an empty state in an isolated schema without touching existing workflows", async () => {
   const schema = `ui_empty_${crypto.randomUUID().replaceAll("-", "")}`;
   await db.query(`CREATE SCHEMA "${schema}"`);
   const isolatedUrl = new URL(connectionString);
@@ -531,7 +534,7 @@ test("home shows an empty state in an isolated schema without touching existing 
         "tsx",
         "--input-type=module",
         "-e",
-        'import { renderToStaticMarkup } from "react-dom/server"; import * as page from "./src/app/page.tsx"; const Home = page.default.default; process.stdout.write(renderToStaticMarkup(await Home()));',
+        'import { renderToStaticMarkup } from "react-dom/server"; import * as page from "./src/app/mvp/page.tsx"; const Home = page.default.default; process.stdout.write(renderToStaticMarkup(await Home()));',
       ],
       { env, encoding: "utf8" },
     );
@@ -543,8 +546,8 @@ test("home shows an empty state in an isolated schema without touching existing 
   }
 });
 
-test("home shows incomplete legacy workflow and rejects enable without Google access", async () => {
-  const { default: Home } = await homePage;
+test("overview shows incomplete legacy workflow and rejects enable without Google access", async () => {
+  const { default: Home } = await overviewPage;
   const { toggleWorkflow } = await actions;
   const saved = await saveWorkflow(
     { name: "Legacy draft", formId: `ui-${crypto.randomUUID()}` },
@@ -572,8 +575,8 @@ test("home shows incomplete legacy workflow and rejects enable without Google ac
   }
 });
 
-test("home and edit page show a complete workflow enabled and disabled after reload", async () => {
-  const { default: Home } = await homePage;
+test("overview and edit page show a complete workflow enabled and disabled after reload", async () => {
+  const { default: Home } = await overviewPage;
   const { default: EditWorkflow } = await editWorkflowPage;
   const { toggleWorkflow } = await actions;
   const formId = `ui-${crypto.randomUUID()}`;
