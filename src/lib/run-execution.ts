@@ -69,7 +69,7 @@ export type RunDetail = {
   gmailRetry: "none" | "definite" | "uncertain";
   error: { code: string; message: string } | null;
   steps: Array<{
-    name: "filter" | "calendar" | "gmail";
+    name: "filter" | "calendar" | "gmail" | "sheets";
     state:
       "pending" | "running" | "succeeded" | "skipped" | "failed" | "uncertain";
     manualRetry: boolean;

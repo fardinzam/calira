@@ -179,6 +179,7 @@ export function validateWorkflowConfig(
 
 export type WorkflowStep =
   | { name: "filter"; questionId: string; equals: string }
+  | { name: "sheets"; spreadsheetId: string; tab: string; values: string[] }
   | { name: "gmail"; to: string; subject: string; body: string }
   | {
       name: "calendar";
@@ -246,6 +247,20 @@ export function readOrderedConfig(
         const questionId = field("questionId");
         question(questionId);
         parsed = { name: "filter", questionId, equals: field("equals") };
+        break;
+      }
+      case "sheets": {
+        const spreadsheetId = field("spreadsheetId");
+        if (!draft && !/^[a-zA-Z0-9_-]+$/.test(spreadsheetId))
+          throw new Error("Sheets requires a spreadsheet ID");
+        if (!Array.isArray(step.values) || (!draft && !step.values.length))
+          throw new Error("Sheets requires column values");
+        const values = step.values.map((value) => {
+          if (typeof value !== "string" || (!draft && !value.trim()))
+            throw new Error("Sheets requires a value for each column");
+          return template(value);
+        });
+        parsed = { name: "sheets", spreadsheetId, tab: field("tab"), values };
         break;
       }
       case "gmail": {

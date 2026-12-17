@@ -102,6 +102,7 @@ type Step = {
   id: string;
   operationKey: string;
   values: Record<string, string>;
+  columns?: string[];
 };
 
 const operations: Operation[] = [
@@ -186,11 +187,17 @@ function initialEditor(workflow?: EditableWorkflow): EditorState {
     name: workflow?.name ?? "Untitled workflow",
     steps: [
       trigger,
-      ...saved.map(({ name, ...values }) => ({
-        id: name,
-        operationKey: name,
-        values,
-      })),
+      ...saved.map((step): Step => {
+        if (step.name === "sheets")
+          return {
+            id: step.name,
+            operationKey: step.name,
+            values: { spreadsheetId: step.spreadsheetId, tab: step.tab },
+            columns: step.values.length ? step.values : [""],
+          };
+        const { name, ...values } = step;
+        return { id: name, operationKey: name, values };
+      }),
     ],
   };
 }
@@ -415,9 +422,11 @@ export default function WorkflowBuilder({
     try {
       const config = {
         version: 2,
-        steps: steps
-          .slice(1)
-          .map((step) => ({ name: step.operationKey, ...step.values })),
+        steps: steps.slice(1).map((step) => ({
+          name: step.operationKey,
+          ...step.values,
+          ...(step.columns ? { values: step.columns } : {}),
+        })),
       };
       const result = await saveCanvas({
         id: workflow?.id,

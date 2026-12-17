@@ -159,3 +159,34 @@ test("rejects invalid step order, references, fields and unsupported operations"
     );
   }
 });
+
+test("Sheets requires a destination and valid column mappings at publish", () => {
+  const row = {
+    name: "sheets",
+    spreadsheetId: "abc",
+    tab: "New leads",
+    values: ["{{name}}", "lead"],
+  };
+  const saved = {
+    version: 2,
+    steps: [filterStep, row, gmailStep, calendarStep],
+  };
+  assert.deepEqual(validateWorkflowConfig(saved, metadata), saved);
+  for (const changes of [
+    { spreadsheetId: "" },
+    { tab: " " },
+    { values: [] },
+    { values: [123] },
+    { values: ["{{gone}}"] },
+    { values: ["{{invalid"] },
+  ])
+    assert.throws(() =>
+      validateWorkflowConfig(
+        { version: 2, steps: [{ ...row, ...changes }] },
+        metadata,
+      ),
+    );
+  assert.throws(() =>
+    validateWorkflowConfig({ version: 2, steps: [row, row] }, metadata),
+  );
+});
