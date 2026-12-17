@@ -433,6 +433,9 @@ test("new canvas starts with a single Forms trigger", async () => {
     await NewWorkflow({ searchParams: Promise.resolve({}) }),
   );
   assert.match(html.split("<dialog")[0], /New response/);
+  assert.match(html, /name="formId"/);
+  assert.match(html, /Load questions/);
+  assert.doesNotMatch(html, /Change trigger/);
   assert.match(html, /aria-label="Undo"/);
   assert.doesNotMatch(
     html.split("<dialog")[0],

@@ -27,8 +27,9 @@ import {
   workflowSteps,
   readOrderedConfig,
   type WorkflowConfig,
+  type FormMetadata,
 } from "@/lib/workflow-config";
-import { toggleWorkflow } from "./actions";
+import { toggleWorkflow, loadBuilderForm } from "./actions";
 type EditableWorkflow = {
   id: string;
   name: string;
@@ -82,7 +83,6 @@ type Operation = {
   kind: "Trigger" | "Condition" | "Action";
   description: string;
   fields: Field[];
-  outputs: string[];
 };
 type Step = {
   id: string;
@@ -98,7 +98,6 @@ const operations: Operation[] = [
     kind: "Trigger",
     description: "Start when a row is added",
     fields: [],
-    outputs: ["Title", "Status", "Email"],
   },
   {
     key: "forms-new-response",
@@ -107,7 +106,6 @@ const operations: Operation[] = [
     kind: "Trigger",
     description: "Start when a form is submitted",
     fields: [],
-    outputs: ["Name", "Email", "Request"],
   },
   {
     key: "stripe-new-payment",
@@ -116,7 +114,6 @@ const operations: Operation[] = [
     kind: "Trigger",
     description: "Start after a payment succeeds",
     fields: [],
-    outputs: ["Customer", "Amount", "Email"],
   },
   {
     key: "filter",
@@ -132,7 +129,6 @@ const operations: Operation[] = [
       },
       { key: "equals", label: "Equals", placeholder: "Ready" },
     ],
-    outputs: [],
   },
   {
     key: "notion-create-page",
@@ -148,7 +144,6 @@ const operations: Operation[] = [
         placeholder: "Map a title from an earlier step",
       },
     ],
-    outputs: ["Page URL"],
   },
   {
     key: "slack-send-message",
@@ -160,7 +155,6 @@ const operations: Operation[] = [
       { key: "channel", label: "Channel", placeholder: "#team-updates" },
       { key: "message", label: "Message", placeholder: "Write a message" },
     ],
-    outputs: ["Message URL"],
   },
   {
     key: "gmail",
@@ -173,7 +167,6 @@ const operations: Operation[] = [
       { key: "subject", label: "Subject", placeholder: "Subject" },
       { key: "body", label: "Body", placeholder: "Write an email" },
     ],
-    outputs: [],
   },
   {
     key: "calendar",
@@ -185,7 +178,6 @@ const operations: Operation[] = [
       { key: "title", label: "Event title", placeholder: "Event title" },
       { key: "start", label: "Start time", placeholder: "Date and time" },
     ],
-    outputs: ["Event URL"],
   },
   {
     key: "sheets-create-row",
@@ -201,7 +193,6 @@ const operations: Operation[] = [
         placeholder: "Map data from an earlier step",
       },
     ],
-    outputs: [],
   },
 ];
 
@@ -248,26 +239,6 @@ function operationFor(step: Step) {
   return operations.find((operation) => operation.key === step.operationKey)!;
 }
 
-function availableTokens(steps: Step[], index: number) {
-  return steps.slice(0, index).flatMap((step) => {
-    const operation = operationFor(step);
-    return operation.outputs.map((output) => `{{${operation.app}.${output}}}`);
-  });
-}
-
-function stepReady(step: Step, index: number, steps: Step[]) {
-  const tokens = availableTokens(steps, index);
-  return operationFor(step).fields.every((field) => {
-    const value = step.values[field.key]?.trim();
-    return (
-      value &&
-      [...value.matchAll(/\{\{[^}]+\}\}/g)].every(([token]) =>
-        tokens.includes(token),
-      )
-    );
-  });
-}
-
 function AppMark({ app }: { app: string }) {
   const [mark, color] = marks[app];
   return (
@@ -296,10 +267,12 @@ export default function WorkflowBuilder({
   );
   const [past, setPast] = useState<HistoryEntry[]>([]);
   const [future, setFuture] = useState<HistoryEntry[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    workflow ? null : "forms",
+  );
   const [railPanel, setRailPanel] = useState<RailPanel | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [modalMode, setModalMode] = useState<"insert" | "trigger">("insert");
+
   const [insertIndex, setInsertIndex] = useState(1);
   const [modalSearch, setModalSearch] = useState("");
   const [stepSearch, setStepSearch] = useState("");
@@ -317,10 +290,56 @@ export default function WorkflowBuilder({
   const selectedIndex = steps.findIndex((step) => step.id === selectedId);
   const selectedStep = steps[selectedIndex];
   const selectedOperation = selectedStep ? operationFor(selectedStep) : null;
-  const tokens = selectedStep ? availableTokens(steps, selectedIndex) : [];
-  const readyCount = steps.filter((step, index) =>
-    stepReady(step, index, steps),
-  ).length;
+  const formId = steps[0].values.formId.trim();
+  const [metadata, setMetadata] = useState<FormMetadata | null>(null);
+  const [formError, setFormError] = useState("");
+  const [loading, setLoading] = useState(Boolean(workflow?.formId));
+  const questions =
+    metadata?.formId === formId
+      ? metadata.questions.filter((q) => q.type !== "unsupported")
+      : [];
+  const [request, setRequest] = useState(
+    workflow?.formId ? { id: workflow.formId } : null,
+  );
+  useEffect(() => {
+    if (!request) return;
+    let cancelled = false;
+    loadBuilderForm(request.id)
+      .then((result) => {
+        if (cancelled) return;
+        setMetadata(result.metadata ?? null);
+        if (result.error) setFormError(result.error);
+        else if (
+          !result.metadata?.questions.some((q) => q.type !== "unsupported")
+        )
+          setFormError("No supported questions found in this form.");
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMetadata(null);
+          setFormError("Could not load questions. Try again.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [request]);
+  function stepReady(step: Step) {
+    if (step.operationKey === "forms-new-response") return questions.length > 0;
+    return operationFor(step).fields.every(({ key }) => {
+      const value = step.values[key]?.trim();
+      return (
+        value &&
+        [...value.matchAll(/\{\{([^{}]+)\}\}/g)].every(([, id]) =>
+          questions.some((q) => q.id === id),
+        )
+      );
+    });
+  }
+  const readyCount = steps.filter((step) => stepReady(step)).length;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -361,9 +380,9 @@ export default function WorkflowBuilder({
     setSelectedId(null);
   }
 
-  function openAdd(index: number, mode: "insert" | "trigger" = "insert") {
+  function openAdd(index: number) {
     setInsertIndex(index);
-    setModalMode(mode);
+
     setModalSearch("");
     setSelectedId(null);
     setModalOpen(true);
@@ -443,9 +462,7 @@ export default function WorkflowBuilder({
   ] as const;
   const modalOperations = operations.filter(
     (operation) =>
-      (modalMode === "trigger"
-        ? operation.kind === "Trigger"
-        : operation.kind !== "Trigger") &&
+      operation.kind !== "Trigger" &&
       `${operation.app} ${operation.name}`
         .toLowerCase()
         .includes(modalSearch.toLowerCase()),
@@ -763,7 +780,7 @@ export default function WorkflowBuilder({
                   <ol className="mt-5 space-y-2">
                     {steps.map((step, index) => {
                       const operation = operationFor(step);
-                      const ready = stepReady(step, index, steps);
+                      const ready = stepReady(step);
                       return (
                         <li key={step.id}>
                           <button
@@ -847,7 +864,7 @@ export default function WorkflowBuilder({
             {steps.map((step, index) => {
               const operation = operationFor(step);
               const selected = selectedId === step.id;
-              const ready = stepReady(step, index, steps);
+              const ready = stepReady(step);
               return (
                 <div
                   key={step.id}
@@ -974,18 +991,63 @@ export default function WorkflowBuilder({
               <p className="mt-4 border-b border-[#e8e2da] pb-5 text-sm leading-6 text-[#625b65]">
                 {selectedOperation.description}.
               </p>
-              {selectedOperation.fields.length === 0 ? (
-                <div className="mt-6">
-                  <p className="text-sm leading-6 text-[#625b65]">
-                    This trigger provides the first data your workflow can use.
+              {selectedIndex === 0 ? (
+                <div className="mt-6 space-y-3 text-sm">
+                  <label htmlFor="formId" className="font-medium">
+                    Form ID
+                  </label>
+                  <input
+                    id="formId"
+                    name="formId"
+                    value={steps[0].values.formId}
+                    disabled={loading || workflow?.enabled}
+                    placeholder="Paste the Google Form ID"
+                    onChange={(event) => {
+                      setField("formId", event.target.value);
+                      setMetadata(null);
+                      setFormError("");
+                    }}
+                    className={`mt-2 w-full rounded-md border border-[#d9d2c8] bg-white px-3 py-2.5 ${focus}`}
+                  />
+                  <p className="text-xs leading-5 text-[#625b65]">
+                    Copy the ID between /d/ and /edit in the Google Forms editor
+                    URL.
                   </p>
                   <button
                     type="button"
-                    onClick={() => openAdd(0, "trigger")}
-                    className={`mt-4 text-sm font-medium text-[#4c5420] underline underline-offset-4 ${focus}`}
+                    disabled={!formId || loading}
+                    onClick={() => {
+                      setLoading(true);
+                      setFormError("");
+                      setRequest({ id: formId });
+                    }}
+                    className={`w-full rounded-md bg-[#626A2A] px-3 py-2 text-white disabled:opacity-50 ${focus}`}
                   >
-                    Change trigger
+                    {loading
+                      ? "Loading questions…"
+                      : questions.length
+                        ? "Refresh questions"
+                        : "Load questions"}
                   </button>
+                  {formError && (
+                    <p role="alert" className="text-[#9e481f]">
+                      {formError}
+                    </p>
+                  )}
+                  {questions.length > 0 && (
+                    <div>
+                      <p role="status" className="font-medium">
+                        {questions.length} questions available
+                      </p>
+                      <ul className="mt-2 divide-y divide-[#e8e2da]">
+                        {questions.map((q) => (
+                          <li key={q.id} className="py-2 break-words">
+                            {q.title}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="mt-6 space-y-5">
@@ -1007,7 +1069,7 @@ export default function WorkflowBuilder({
                         placeholder={field.placeholder}
                         className={`mt-2 w-full rounded-md border border-[#d9d2c8] bg-white px-3 py-2.5 text-sm outline-none placeholder:text-[#a1999c] ${focus}`}
                       />
-                      {tokens.length > 0 && (
+                      {questions.length > 0 && (
                         <label className="mt-2 block">
                           <span className="sr-only">
                             Insert data into {field.label}
@@ -1023,12 +1085,10 @@ export default function WorkflowBuilder({
                             }}
                             className={`w-full rounded-md border border-[#e8e2da] bg-[#f3f0ea] px-2 py-2 text-xs text-[#625b65] ${focus}`}
                           >
-                            <option value="">
-                              Insert data from an earlier step
-                            </option>
-                            {tokens.map((token) => (
-                              <option key={token} value={token}>
-                                {token}
+                            <option value="">Insert Form answer</option>
+                            {questions.map((q) => (
+                              <option key={q.id} value={"{{" + q.id + "}}"}>
+                                {q.title}
                               </option>
                             ))}
                           </select>
@@ -1038,7 +1098,7 @@ export default function WorkflowBuilder({
                   ))}
                 </div>
               )}
-              {!stepReady(selectedStep, selectedIndex, steps) && (
+              {!stepReady(selectedStep) && (
                 <p className="mt-6 flex items-start gap-2 rounded-md bg-[#fbf3ed] p-3 text-xs leading-5 text-[#79401f]">
                   <WarningCircle
                     size={17}
@@ -1107,7 +1167,7 @@ export default function WorkflowBuilder({
               id="add-step-heading"
               className="text-xl font-medium tracking-[-0.03em]"
             >
-              {modalMode === "trigger" ? "Choose a trigger" : "Add a step"}
+              Add a step
             </h2>
             <p className="mt-1 text-sm text-[#625b65]">
               Choose one of Calira&apos;s preview operations.
