@@ -1,6 +1,6 @@
 # Calira demo release implementation plan
 
-**Status** — Verified through 02B on December 16, 2026. Tasks 02C through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
+**Status** — Tasks 01 and 02 verified on December 16, 2026. Tasks 03 through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
 
 **Goal** — By Thursday night, December 17, 2026, the owner can sign in, build a workflow from scratch, publish it, submit a Google Form and inspect the real results. Rehearse Friday morning before the December 18 afternoon demo.
 
@@ -113,7 +113,10 @@ Work through the milestones in order. For each behavior change, add the failing 
 
 #### 02C · Verify duplicate prevention and recovery
 
-- [ ] Confirm the second cycle adds nothing. Restart the app and worker, check that completed steps remain unchanged and verify pause and resume behavior. Leave the example paused before building more workflows on the same Form.
+- [x] Repeated `npm run worker:once` in a fresh process. The original two runs retained their IDs, outcomes, step states, attempt counts and external IDs. Started, stopped and restarted a separate production build on localhost. Both run details remained accessible with the expected statuses.
+- [x] Paused the copy, submitted a nonmatching response and ran the worker. No run appeared. Resumed polling and submitted another nonmatching response. Only the post-resume response produced a run, verified by response ID. Both external steps were skipped.
+- [x] Repeated the worker cycle and confirmed the same three runs, one calendar event and one inbox message. Left the test workflow paused and the worker stopped. The test event uses a past time to avoid reminders.
+- [x] Ran `npm run db:migrate` and `npm test` on a separate disposable database. All 160 tests passed, including simulated failures and recovery. Removed the test database. Live restart checks covered completed runs. No live send was deliberately interrupted.
 
 ### 03 · Make the worker follow the saved steps
 
@@ -232,7 +235,7 @@ The operability plan proposes `006_worker_status`. If this release ships `006_or
 | ----------------------------------------------------------------- | ---------------------------------------------------------- |
 | Database recovery and migration checks                            | Passed locally on 2026-12-16. Four migration tests passed. |
 | Automated tests, typecheck, formatting, lint and build            | Pending                                                    |
-| Live Google operations and filtered submission                    | Pending                                                    |
+| Live Google operations and filtered submission                    | Original flow passed 2026-12-16. Composed flows pending.   |
 | Canvas gestures, controls and reordering at different zoom levels | Pending                                                    |
 | Login, access denial, editing and restart rehearsal               | Pending                                                    |
 | Deferred items, critic findings and owner review                  | Pending                                                    |
