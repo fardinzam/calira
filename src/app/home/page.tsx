@@ -240,7 +240,7 @@ export default async function Home({
                       Your workflows
                     </h1>
                     <Link
-                      href="/builder-preview"
+                      href="/workflows/new"
                       className={`inline-flex items-center gap-2 rounded-md bg-[#626A2A] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#4c5420] ${focus}`}
                     >
                       <Plus size={17} weight="bold" aria-hidden="true" />

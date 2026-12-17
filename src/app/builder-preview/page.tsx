@@ -1,10 +1,4 @@
-import type { Metadata } from "next";
-import CanvasPreview from "./canvas-preview";
-
-export const metadata: Metadata = {
-  title: "Workflow builder preview — Calira",
-};
-
+import { redirect } from "next/navigation";
 export default function BuilderPreviewPage() {
-  return <CanvasPreview />;
+  redirect("/workflows/new");
 }

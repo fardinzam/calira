@@ -28,7 +28,6 @@ const editWorkflowPage = import("../src/app/workflows/[id]/page");
 const runsPage = import("../src/app/runs/page");
 const runList = import("../src/app/runs/run-list");
 const builderSave = import("../src/app/workflows/builder-save");
-const builderPreview = import("../src/app/workflows/workflow-preview");
 
 async function withFormApi(
   formId: string,
@@ -177,7 +176,7 @@ test("setup rejects blank values and shows a safe save error", async () => {
   );
   assert.match(saveErrorHtml, /Could not save the workflow/);
   assert.match(html, /name="name"/);
-  assert.match(html, /name="formId"/);
+  assert.match(html, /Google Forms/);
   assert.doesNotMatch(
     html,
     /GOOGLE_CLIENT_SECRET|refresh_token|GOOGLE_TOKEN_FILE/,
@@ -428,22 +427,17 @@ test("builder rejects missing and unsupported Form questions", async () => {
   );
 });
 
-test("sample preview renders each mapping without response data or Google calls", async () => {
-  const { default: WorkflowPreview } = await builderPreview;
-  const html = renderToStaticMarkup(WorkflowPreview({ config }));
-  assert.match(html, /Example values/);
-  assert.match(html, /Consultation = Consultation/);
-  assert.match(html, /Calendar ID:<\/strong>\s*primary/);
-  assert.match(html, /Consultation request — Alex Rivera/);
-  assert.match(html, /2026-10-15 10:00 America\/Los_Angeles/);
-  assert.match(html, /2026-10-15 11:00 America\/Los_Angeles/);
-  assert.match(html, /alex@example.com/);
-  assert.match(html, /Request from Alex Rivera/);
-  assert.match(
-    html,
-    /We received your Consultation request for 2026-10-15 at 10:00/,
+test("new canvas starts with a single Forms trigger", async () => {
+  const { default: NewWorkflow } = await newWorkflowPage;
+  const html = renderToStaticMarkup(
+    await NewWorkflow({ searchParams: Promise.resolve({}) }),
   );
-  assert.doesNotMatch(html, /never-render-this-answer|refresh_token/);
+  assert.match(html.split("<dialog")[0], /New response/);
+  assert.match(html, /aria-label="Undo"/);
+  assert.doesNotMatch(
+    html.split("<dialog")[0],
+    /Project intake|Notion|Send email|Create event/,
+  );
 });
 
 test("edit page shows the saved mapping after a database read", async () => {
@@ -458,11 +452,11 @@ test("edit page shows the saved mapping after a database read", async () => {
     const html = renderToStaticMarkup(
       await EditWorkflow({ params: Promise.resolve({ id: saved.id }) }),
     );
-    assert.match(html, /Edit Consultations/);
-    assert.match(html, /value="primary"/);
-    assert.match(html, /Request from \{\{name\}\}/);
-    assert.match(html, /America\/Los_Angeles/);
-    assert.match(html, /60 minutes/);
+    assert.match(html, /value="Consultations"/);
+    assert.match(
+      html.split("<dialog")[0],
+      /New response[\s\S]*Filter[\s\S]*Create event[\s\S]*Send email/,
+    );
     assert.doesNotMatch(html, /refresh_token|GOOGLE_CLIENT_SECRET/);
   } finally {
     await db.query("DELETE FROM workflow WHERE id = $1", [saved.id]);
@@ -615,8 +609,8 @@ test("overview and edit page show a complete workflow enabled and disabled after
         const edit = renderToStaticMarkup(
           await EditWorkflow({ params: Promise.resolve({ id: saved.id }) }),
         );
-        assert.match(edit, /Status: Enabled/);
-        assert.match(edit, /worker processes eligible runs/);
+        assert.match(edit, /Published/);
+        assert.match(edit, /Pause/);
         await assert.rejects(
           toggleWorkflow(toggleData(saved.id, false)),
           /NEXT_REDIRECT/,

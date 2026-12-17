@@ -1,4 +1,3 @@
-import Link from "next/link";
 import WorkflowBuilder from "../workflow-builder";
 
 export const dynamic = "force-dynamic";
@@ -15,15 +14,5 @@ export default async function NewWorkflow({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { error } = await searchParams;
-  return (
-    <main className="mx-auto max-w-3xl p-8">
-      <Link href="/mvp" className="text-sm underline">
-        Home
-      </Link>
-      <h1 className="mt-6 text-2xl font-semibold">
-        Add a consultation workflow
-      </h1>
-      <WorkflowBuilder initialError={error ? errors[error] : undefined} />
-    </main>
-  );
+  return <WorkflowBuilder initialError={error ? errors[error] : undefined} />;
 }
