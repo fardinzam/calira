@@ -153,6 +153,30 @@ async function detailHtml(id: string, retry?: string) {
   );
 }
 
+test("workspace distinguishes empty data from a database outage", async () => {
+  const { default: Home } = await import("../src/app/home/page");
+  const { default: Runs } = await import("../src/app/runs/page");
+  const render = async () =>
+    renderToStaticMarkup(await Home({ searchParams: Promise.resolve({}) }));
+  const empty = await render();
+  assert.match(empty, /No workflows saved yet/);
+  assert.match(empty, /No runs yet/);
+  assert.match(empty, /href="\/workflows\/new"/);
+  await db.query("ALTER TABLE run RENAME TO offline_run");
+  try {
+    const unavailable = await render();
+    assert.match(unavailable, /workspace is unavailable/);
+    assert.doesNotMatch(
+      unavailable,
+      /No workflows saved yet|offline_run|SELECT/,
+    );
+    assert.match(renderToStaticMarkup(await Runs()), /history is unavailable/);
+    assert.match(await detailHtml(randomUUID()), /details are unavailable/);
+  } finally {
+    await db.query("ALTER TABLE offline_run RENAME TO run");
+  }
+});
+
 test("a missing run opens the 404 page", async () => {
   const { default: RunDetailPage } = await import("../src/app/runs/[id]/page");
   await assert.rejects(
@@ -537,6 +561,118 @@ test("Sheets shows the range and warns when retrying Gmail would append a row", 
   const complete = await fixtureRun("succeeded");
   await step(complete, "sheets", "succeeded", { externalId: "Leads!A1" });
   assert.match(await detailHtml(complete), /Updated range:.*Leads!A1/);
+});
+
+test("dashboard shows real workflow states, latest runs, five activities and all review counts", async () => {
+  const { default: Home } = await import("../src/app/home/page");
+  const render = async () =>
+    renderToStaticMarkup(await Home({ searchParams: Promise.resolve({}) }));
+  const { saveWorkflow, setWorkflowEnabled } =
+    await import("../src/lib/workflows");
+  const { gmailStep, metadataFor, config } =
+    await import("./workflow-fixtures");
+  const original = await db.query(
+    "SELECT count(*)::int AS total FROM run WHERE state IN ('failed','partially_failed')",
+  );
+  const formId = "dashboard";
+  const draft = await saveWorkflow(
+    {
+      name: "My draft",
+      formId,
+      editor: true,
+      config: { version: 2, steps: [] },
+    },
+    db,
+  );
+  const paused = await saveWorkflow(
+    { name: "My paused", formId, config, publish: true },
+    db,
+    metadataFor(formId),
+  );
+  await setWorkflowEnabled(paused.id, false, new Date(), db);
+  const active = await saveWorkflow(
+    {
+      name: "New lead",
+      formId,
+      editor: true,
+      publish: true,
+      config: {
+        version: 2,
+        steps: [
+          {
+            name: "sheets",
+            spreadsheetId: "private-id",
+            tab: "Leads",
+            values: ["{{name}}"],
+          },
+          gmailStep,
+        ],
+      },
+    },
+    db,
+    metadataFor(formId),
+  );
+  await db.query(
+    "UPDATE form_poll_state SET last_checked_at=now(),last_error='Forms polling failed' WHERE workflow_id=$1",
+    [active.id],
+  );
+  const ids: string[] = [];
+  for (const state of [
+    "failed",
+    "partially_failed",
+    "queued",
+    "running",
+    "filtered_out",
+    "succeeded",
+  ]) {
+    const added = await db.query<{ id: string }>(
+      `INSERT INTO run(workflow_id,response_id,create_time,last_submitted_time,answers_json,config_snapshot,state,created_at)
+ VALUES ($1,$2,now(),now(),'{"hidden":"PRIVATE_ANSWER"}','{}',$2,now()+$3*interval '1 minute') RETURNING id`,
+      [active.id, state, ids.length + 1],
+    );
+    ids.push(added.rows[0].id);
+  }
+  await step(ids[1], "sheets", "uncertain", {
+    errorCode: "sheets_outcome_unknown",
+    errorMessage: "Check the spreadsheet",
+  });
+  const html = await render();
+  assert.match(html, /Uncertain outcome/);
+  assert.match(html, /Filtered out/);
+  assert.ok(html.includes("/workflows/" + draft.id));
+  assert.match(html, /Active<\/dt><dd[^>]*>1<\/dd>/);
+  assert.match(html, /Paused \/ draft<\/dt><dd[^>]*>2<\/dd>/);
+  assert.match(html, /My draft.*Draft/);
+  assert.match(html, /My paused.*Paused/);
+  assert.match(html, /New lead.*Active/);
+  assert.match(html, /Google Forms → Google Sheets → Gmail/);
+  assert.match(html, /Forms polling failed/);
+  assert.match(html, /Last checked/);
+  assert.match(html, /Refresh/);
+  assert.match(
+    html,
+    new RegExp(
+      "Needs review</dt><dd[^>]*>" + (original.rows[0].total + 2) + "</dd>",
+    ),
+  );
+  assert.ok(html.includes("/runs/" + ids[5]));
+  const recent = html.split('id="activity"')[1];
+  assert.equal(recent.match(/href="\/runs\//g)?.length, 5);
+  assert.ok(!recent.includes(ids[0]));
+  assert.ok(recent.indexOf(ids[5]) < recent.indexOf(ids[1]));
+  assert.doesNotMatch(
+    html,
+    /PRIVATE_ANSWER|private-id|Payment follow-up|Live MVP/,
+  );
+  const { default: Runs } = await import("../src/app/runs/page");
+  const history = renderToStaticMarkup(await Runs());
+  assert.match(history, /New lead/);
+  assert.ok(history.includes("/runs/" + ids[0]));
+  assert.doesNotMatch(history, /PRIVATE_ANSWER|private-id/);
+  const detail = await detailHtml(ids[5]);
+  assert.match(detail, /New lead/);
+  assert.ok(detail.includes("/workflows/" + active.id));
+  assert.doesNotMatch(detail, /Replay|Retry workflow/);
 });
 
 test("runs from one poll use submission time before UUID for latest activity", async () => {

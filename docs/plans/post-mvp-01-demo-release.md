@@ -1,6 +1,6 @@
 # Calira demo release implementation plan
 
-**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B is implemented with a physical trackpad check pending. Task 05 passed with synthetic responses and live Google writes on December 17. Tasks 06 through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
+**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B is implemented with a physical trackpad check pending. Task 05 passed with synthetic responses and live Google writes on December 17. Task 06 passed on December 17. Tasks 07 through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
 
 **Goal** — By Thursday night, December 17, 2026, the owner can sign in, build a workflow from scratch, publish it, submit a Google Form and inspect the real results. Rehearse Friday morning before the December 18 afternoon demo.
 
@@ -196,9 +196,13 @@ The browser check inserted Sheets between Gmail and Calendar, added and reordere
 
 **Files** — `src/app/home/page.tsx`, `src/app/runs/page.tsx`, `src/app/runs/run-list.tsx`, `src/app/runs/[id]/page.tsx`, `src/lib/workflows.ts`, `src/lib/runs.ts`, `src/worker/poll-forms.ts` and `tests/run-detail-ui.test.ts`.
 
-- [ ] Replace sample data with workflow names, selected apps, enabled status, last run and recent activity. Count active workflows, paused or draft workflows and runs needing review from the database. Link each item to its editor or run.
-- [ ] Show the last successful Forms check. Persist a safe polling error in the existing `last_error` column and clear it on success. Explain the roughly one-minute polling interval and provide a refresh action.
-- [ ] Render steps in saved order. Remove messages that assume Calendar always precedes Gmail. Test empty, unavailable, queued, filtered, successful, failed, partial and uncertain states. Verify the UI never offers a full replay.
+- [x] Replace sample data with workflow names, selected apps, enabled status, last run and recent activity. Count active workflows, paused or draft workflows and runs needing review from the database. Link each item to its editor or run.
+- [x] Show the last successful Forms check. Persist a safe polling error in the existing `last_error` column and clear it on success. Explain the roughly one-minute polling interval and provide a refresh action.
+- [x] Render steps in saved order. Remove messages that assume Calendar always precedes Gmail. Test empty, unavailable, queued, filtered, successful, failed, partial and uncertain states. Verify the UI never offers a full replay.
+
+**Verification on December 17** — The production build ran against a disposable database with no worker connected. Created a new draft, reopened and renamed an existing draft, published it, paused it, and verified the workflow links and counts after refresh. Opened a seeded Sheets result from recent activity and run history and checked its updated range. No Google actions ran during this check.
+
+All 192 tests passed on a separate database. Coverage includes empty and unavailable pages, legacy responses, activity ordering within a single poll, review counts across the full history, polling failure and recovery, and Gmail retry restrictions. A separate read-only review identified the same-poll ordering issue and approved the fix. No migration or new dependency was needed.
 
 ### 07 · Add Google sign-in for the owner
 
