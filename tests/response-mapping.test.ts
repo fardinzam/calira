@@ -283,3 +283,21 @@ test("a custom filter reads only its own question and never expands answer conte
     /subject/i,
   );
 });
+
+test("Sheets preserves literal answers and column order without requiring Gmail", () => {
+  const config = ordered({
+    name: "sheets",
+    spreadsheetId: "abc",
+    tab: "New leads",
+    values: ["Lead", "{{name}}", "Hi {{name}}"],
+  });
+  assert.deepEqual(
+    prepareActions({ name: answer("={{email}}") }, config, "").sheets,
+    {
+      spreadsheetId: "abc",
+      tab: "New leads",
+      values: ["Lead", "={{email}}", "Hi ={{email}}"],
+    },
+  );
+  assert.throws(() => prepareActions({}, config, ""), /Mapped/);
+});

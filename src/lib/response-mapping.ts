@@ -141,6 +141,7 @@ export function evaluateFilter(
 }
 
 type Actions = {
+  sheets: { spreadsheetId: string; tab: string; values: string[] };
   calendar: Omit<CalendarEventInput, "eventId">;
   gmail: GmailMessageInput;
 };
@@ -149,7 +150,7 @@ export function prepareActions(
   answers: Record<string, unknown>,
   snapshot: RunConfigSnapshot,
   senderEmail: string,
-): Actions;
+): Omit<Actions, "sheets">;
 export function prepareActions(
   answers: Record<string, unknown>,
   snapshot: Snapshot,
@@ -173,6 +174,12 @@ export function prepareActions(
     );
   const actions: Partial<Actions> = {};
   for (const step of checkedSteps(snapshot)) {
+    if (step.name === "sheets")
+      actions.sheets = {
+        spreadsheetId: step.spreadsheetId,
+        tab: step.tab,
+        values: step.values.map(render),
+      };
     if (step.name === "gmail") {
       const to = render(step.to),
         subject = render(step.subject),
