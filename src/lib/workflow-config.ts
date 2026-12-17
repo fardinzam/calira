@@ -89,8 +89,10 @@ function checkPlaceholders(value: string): void {
 export function validateWorkflowConfig(
   value: unknown,
   form: FormMetadata,
-): WorkflowConfig {
+): WorkflowConfig | OrderedWorkflowConfig {
   const input = record(value);
+  if ("version" in input || "steps" in input)
+    return readOrderedConfig(input, form);
   const selected = record(input.questions);
   const filter = record(input.filter);
   const gmail = record(input.gmail);
@@ -161,4 +163,135 @@ export function validateWorkflowConfig(
     filter: { equals: "Consultation" },
     gmail: { subject, body },
   };
+}
+
+export type WorkflowStep =
+  | { name: "filter"; questionId: string; equals: string }
+  | { name: "gmail"; to: string; subject: string; body: string }
+  | {
+      name: "calendar";
+      calendarId: string;
+      title: string;
+      dateQuestionId: string;
+      timeQuestionId: string;
+      description: string;
+    };
+
+export type OrderedWorkflowConfig = { version: 2; steps: WorkflowStep[] };
+
+// Stored snapshots use the same checks without fetching current Form metadata.
+export function readOrderedConfig(
+  value: unknown,
+  form?: FormMetadata,
+): OrderedWorkflowConfig {
+  const input = record(value);
+  if (
+    input.version !== 2 ||
+    !Array.isArray(input.steps) ||
+    !input.steps.length ||
+    Object.keys(input).some((k) => k !== "version" && k !== "steps")
+  )
+    throw new Error("Expected an ordered workflow with actions");
+  function question(id: string, type?: "date" | "time") {
+    if (!form) return;
+    const q = form.questions.find((item) => item.id === id);
+    if (
+      !q ||
+      q.type === "unsupported" ||
+      (type && q.type !== type) ||
+      (type === "date" && (!q.hasYear || q.includeTime)) ||
+      (type === "time" && q.duration)
+    )
+      throw new Error("Missing or incompatible Form question");
+  }
+  function template(text: string) {
+    const rest = text.replace(/\{\{([^{}]+)\}\}/g, (_, id: string) => {
+      question(id);
+      return "";
+    });
+    if (rest.includes("{{") || rest.includes("}}"))
+      throw new Error("Invalid placeholder");
+    return text;
+  }
+  const steps: WorkflowStep[] = [];
+  for (const item of input.steps) {
+    const step = record(item);
+    if (steps.some((s) => s.name === step.name))
+      throw new Error("Each step can be used once");
+    const field = (key: string) => requiredString(step[key], key);
+    let parsed: WorkflowStep;
+    switch (step.name) {
+      case "filter": {
+        if (steps.length) throw new Error("Filter must precede actions");
+        const questionId = field("questionId");
+        question(questionId);
+        parsed = { name: "filter", questionId, equals: field("equals") };
+        break;
+      }
+      case "gmail": {
+        const to = template(field("to"));
+        const subject = template(field("subject"));
+        if (!/^\{\{[^{}]+\}\}$/.test(to) && !bareEmail(to))
+          throw new Error("Gmail recipient must be one address or question");
+        if (/[\r\n]/.test(subject))
+          throw new Error("Gmail subject must be one line");
+        parsed = { name: "gmail", to, subject, body: template(field("body")) };
+        break;
+      }
+      case "calendar": {
+        const dateQuestionId = field("dateQuestionId"),
+          timeQuestionId = field("timeQuestionId");
+        question(dateQuestionId, "date");
+        question(timeQuestionId, "time");
+        if (
+          step.description !== undefined &&
+          typeof step.description !== "string"
+        )
+          throw new Error("Invalid event description");
+        parsed = {
+          name: "calendar",
+          calendarId: field("calendarId"),
+          title: template(field("title")),
+          dateQuestionId,
+          timeQuestionId,
+          description: template(step.description ?? ""),
+        };
+        break;
+      }
+      default:
+        throw new Error("Unsupported workflow step");
+    }
+    if (Object.keys(step).some((key) => !Object.hasOwn(parsed, key)))
+      throw new Error("Unsupported step field");
+    steps.push(parsed);
+  }
+  if (!steps.some((s) => s.name !== "filter"))
+    throw new Error("An action is required");
+  return { version: 2, steps };
+}
+export function bareEmail(value: string): boolean {
+  if (value.length > 254 || /[\r\n\s,;<>():\u0000-\u001f]/.test(value))
+    return false;
+  const pieces = value.split("@");
+  if (pieces.length !== 2) return false;
+  const [local, domain] = pieces;
+  if (
+    !local ||
+    local.length > 64 ||
+    local.startsWith(".") ||
+    local.endsWith(".") ||
+    local.includes("..")
+  )
+    return false;
+  if (!/^[A-Za-z0-9._%+-]+$/.test(local)) return false;
+  const labels = domain.split(".");
+  return (
+    labels.length >= 2 &&
+    labels.every(
+      (label) =>
+        label.length <= 63 &&
+        /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label),
+    ) &&
+    /^[A-Za-z]{2,}$/.test(labels.at(-1)!)
+  );
 }

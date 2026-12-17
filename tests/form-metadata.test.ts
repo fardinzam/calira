@@ -142,29 +142,28 @@ test("maps six native reference questions to the shared validation contract", as
           { id: "notes", title: "Notes", type: "paragraph", required: false },
         ],
       });
-      assert.deepEqual(
-        validateWorkflowConfig(
-          {
-            calendarId: "primary",
-            timeZone: "America/Los_Angeles",
-            questions: {
-              name: "name",
-              email: "email",
-              requestType: "type",
-              requestedDate: "date",
-              requestedTime: "time",
-              notes: "notes",
-            },
-            filter: { equals: "Consultation" },
-            gmail: {
-              subject: "Consultation for {{name}}",
-              body: "Request: {{notes}}",
-            },
+      const validated = validateWorkflowConfig(
+        {
+          calendarId: "primary",
+          timeZone: "America/Los_Angeles",
+          questions: {
+            name: "name",
+            email: "email",
+            requestType: "type",
+            requestedDate: "date",
+            requestedTime: "time",
+            notes: "notes",
           },
-          metadata,
-        ).questions.requestType,
-        "type",
+          filter: { equals: "Consultation" },
+          gmail: {
+            subject: "Consultation for {{name}}",
+            body: "Request: {{notes}}",
+          },
+        },
+        metadata,
       );
+      assert.ok("questions" in validated);
+      assert.equal(validated.questions.requestType, "type");
     },
   );
 });

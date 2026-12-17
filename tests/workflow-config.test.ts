@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { validateWorkflowConfig } from "../src/lib/workflow-config";
-import { config, metadata, questions } from "./workflow-fixtures";
+import {
+  config,
+  metadata,
+  questions,
+  gmailStep,
+  calendarStep,
+  filterStep,
+} from "./workflow-fixtures";
 
 test("validates the fixed reference mapping and trims the Calendar ID", () => {
   const actual = validateWorkflowConfig(config, metadata);
+  assert.ok("calendarId" in actual);
   assert.equal(actual.calendarId, "primary");
   assert.equal(actual.questions.requestedDate, "date");
   assert.equal(actual.gmail.subject, "Request from {{name}}");
@@ -106,4 +114,48 @@ test("rejects combined date-time and elapsed-duration questions", () => {
       }),
     /time question/i,
   );
+});
+
+test("validates only selected actions and keeps their order and question IDs", () => {
+  const small = {
+    ...metadata,
+    questions: questions.slice(0, 2).map((q) => ({ ...q, title: "Renamed" })),
+  };
+  const saved = { version: 2, steps: [gmailStep] };
+  assert.deepEqual(validateWorkflowConfig(saved, small), saved);
+  assert.throws(
+    () =>
+      validateWorkflowConfig(saved, {
+        ...small,
+        questions: small.questions.slice(1),
+      }),
+    /question/i,
+  );
+  const both = { version: 2, steps: [filterStep, gmailStep, calendarStep] };
+  assert.deepEqual(validateWorkflowConfig(both, metadata), both);
+  assert.deepEqual(
+    validateWorkflowConfig({ version: 2, steps: [calendarStep] }, metadata),
+    { version: 2, steps: [calendarStep] },
+  );
+});
+
+test("rejects invalid step order, references, fields and unsupported operations", () => {
+  for (const steps of [
+    [],
+    [filterStep],
+    [gmailStep, gmailStep],
+    [gmailStep, filterStep],
+    [{ name: "sheets" }],
+    [{ ...gmailStep, body: "" }],
+    [{ ...gmailStep, to: "bad" }],
+    [{ ...gmailStep, subject: "bad\nheader" }],
+    [{ ...gmailStep, body: "{{oops" }],
+    [{ ...gmailStep, unexpected: true }],
+    [{ ...calendarStep, timeQuestionId: "date" }],
+    [{ ...filterStep, questionId: "bad" }, gmailStep],
+  ]) {
+    assert.throws(() =>
+      validateWorkflowConfig({ version: 2, steps }, metadata),
+    );
+  }
 });

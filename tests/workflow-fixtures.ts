@@ -51,3 +51,23 @@ export const metadata = { formId: "form-1", questions };
 export function metadataFor(formId: string) {
   return { formId, questions };
 }
+
+export const gmailStep = {
+  name: "gmail",
+  to: "{{email}}",
+  subject: "Hello {{name}}",
+  body: "Thank you",
+} as const;
+export const calendarStep = {
+  name: "calendar",
+  calendarId: "primary",
+  title: "Meet {{name}}",
+  dateQuestionId: "date",
+  timeQuestionId: "time",
+  description: "",
+} as const;
+export const filterStep = {
+  name: "filter",
+  questionId: "request",
+  equals: "Other",
+} as const;
