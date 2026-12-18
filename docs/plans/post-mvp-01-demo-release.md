@@ -237,7 +237,7 @@ Checked all five live Google permissions across the four apps. The email shown i
 - [x] Before rehearsal, start PostgreSQL, the built app with `npm run start` and one `npm run worker` process against the same demo database. Verify Google login, the worker grant and a recent successful poll.
 - [ ] At presentation resolution, fit the workflow, zoom in to explain a mapping, pan to the next action and reset the view before publishing. Verify the published order matches the canvas.
 - [x] Use distinct Forms or pause unrelated workflows. Build lead capture live, show a saved appointment workflow and edit the priority filter. Submit fresh responses after publishing. Inspect run details and verify the actual inbox, sheet and calendar. Keep the terminal out of the presentation.
-- [ ] Restart the worker and confirm no duplicate effects. Use mocked failures for recovery tests. Keep a previously verified run available if the network fails during the presentation.
+- [x] Restart the worker and confirm no duplicate effects. Use mocked failures for recovery tests. Keep a previously verified run available if the network fails during the presentation.
 - [ ] Record the actual commands, dates, results and omissions below. Update [product](../product.md), [architecture](../architecture.md) and [decisions](../decisions.md) to reflect shipped behavior. Obtain a separate read-only critic review, resolve findings and stop for owner review.
 
 #### 09A · Thursday release checks
@@ -273,6 +273,10 @@ Saved and reopened Forms → Filter → Calendar → Gmail. Fit and zoomed with 
 #### 09F · Priority notification
 
 The six-question Form has no dedicated priority field. Used Paragraph Notes for the priority value. With the rule set to `High`, one High answer sent a personalized email to the configured inbox. A Normal answer skipped Gmail with zero attempts. After the restart check, changed the rule to `Urgent`, published again and submitted High. The saved run used the new rule and skipped Gmail with zero attempts. Restored `High` and saved the workflow paused.
+
+#### 09G · Restart and recovery
+
+Restarted the single worker with Priority notification active and the other workflows paused. Its successful poll time advanced. Before and after the restart there were six distinct submissions and six runs across the three rehearsal workflows. Attempt counts were unchanged. Read-back confirmed one Sheets row, one Calendar event without guests and three personalized inbox messages. The automated suite covered uncertain sends, interrupted appends, Calendar reconciliation and restarting after confirmed steps. No failures were injected into live services.
 
 **How to explain it during the demo**
 
