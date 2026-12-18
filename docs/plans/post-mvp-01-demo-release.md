@@ -213,6 +213,8 @@ All 192 tests passed on a separate database. Coverage includes empty and unavail
 - [ ] Replace the password form with Continue with Google and provide sign-out. Redirect signup to login. Check the owner session on every private page and inside every Server Action, including metadata loading, publishing, deleting and retrying.
 - [ ] Verify a session survives refresh. Test missing, wrong-account and signed-out sessions against direct page URLs and actions. Confirm denied requests perform no database writes or Google calls.
 
+**Local setup** — Create a Google Web application client with `http://localhost:3000/api/auth/callback/google` as the redirect URI. Store the web client in `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` in the ignored `.env.local`. Set `AUTH_URL=http://localhost:3000` and a random `AUTH_SECRET`. Set `AUTH_OWNER_SUB` to the verified Google subject for the owner. Leave the worker's `GOOGLE_*` settings and token file unchanged. Use the localhost URL consistently during the demo.
+
 ### 08 · Make every visible promise accurate
 
 **Files** — `src/app/page.tsx`, `layout.tsx`, `examples-carousel.tsx`, `faq-accordion.tsx`, `demo-modal.tsx`, `home/page.tsx`, `mvp/page.tsx` and `builder-preview/page.tsx` under `src/app/`.
