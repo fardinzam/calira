@@ -171,11 +171,11 @@ In the production build on a second disposable database, the editor loaded six q
 - [ ] On the presentation laptop, test a short workflow and the longest supported workflow with a mouse and trackpad. Pan and zoom, open the settings panel, fit, reset and edit a field. Confirm the controls remain reachable and the browser page stays at its original zoom.
 - [x] Reorder actions while zoomed out and zoomed in. Pan, then press Undo once. It should undo the reorder. Save, reopen and check that only intentional workflow edits persisted.
 
-**Browser verification on December 17, 2026** — Tested the two-step and four-step workflows on a disposable database with the worker off. The canvas uses `react-zoom-pan-pinch` 4.4.0. Choose **Wheel → Pan** for two-finger scrolling or **Wheel → Zoom** for pointer-centered wheel zoom. Zoom is the default. The browser check reached 25% and 200%. Scrolling the settings panel left the canvas in place.
+**Browser verification on December 17, 2026** — Tested the two-step and four-step workflows on a disposable database with the worker off. The canvas uses `react-zoom-pan-pinch` 4.4.0. Choose **Wheel → Trackpad** for two-finger scrolling or **Wheel → Mouse** for pointer-centered wheel zoom. Mouse is the default. The browser check reached 25% and 200%. Scrolling the settings panel left the canvas in place.
 
 Fit framed the four-step workflow at 77% with Calendar settings open. Dragging Gmail ahead of Calendar worked at 77% and 127%. After panning, one Undo restored the previous order and preserved the view. Saving and reloading retained the edited order at the default 100% view. The stored configuration contained only `version` and `steps`. Keyboard Reset preserved the edited Gmail subject and selection on the short workflow.
 
-**Rehearsal check** — Browser automation exercised pointer and wheel events. Check physical trackpad pinch and two-finger pan on the presentation laptop, including that browser zoom stays unchanged.
+**Rehearsal check** — The owner confirmed physical trackpad pan, pinch zoom, Fit and Reset on the blank production canvas on December 17. The longest workflow with both physical devices remains a separate check.
 
 **Checkpoint** — The owner can fit the entire workflow on screen, zoom into an action, edit it and return to the overview without losing the selection or moving a step by accident.
 
@@ -229,7 +229,7 @@ All 192 tests passed on a separate database. Coverage includes empty and unavail
 
 Checked all five live Google permissions across the four apps. The email shown is the configured Gmail sender. The permission check does not verify the token holder’s identity or access to individual files. The read-only review caught and resolved the sender label ambiguity. The worker lock test now limits its query to the current test database after an intermittent failure during verification.
 
-**Still to rehearse** — Follow a build link through real Google sign-in, walk the remaining controls at the actual presentation zoom and verify live writes during Task 09. Browser checks used synthetic data for private pages and did not send messages, append rows or create events.
+**Follow-up** — Task 09 verified the sign-in return path and live writes. Check remaining controls at presentation zoom Friday. The Task 08 browser checks used synthetic data for private pages. Live writes are recorded under Task 09.
 
 ### 09 · Verify Thursday night and rehearse Friday
 
@@ -255,6 +255,10 @@ A read-only check of `schema_migration` on the demo database confirmed 001 throu
 5. To stop, pause the rehearsal workflow after its last run finishes. Use Control+C in each terminal. To resume development, run `npm run dev` after the production server exits.
 
 **December 17 result** — Switched from the development server to the production build on port 3000. PostgreSQL was already running. Initially kept the existing single worker. Restarted it in 09D to load the current Sheets code. The owner signed in and Manage connections showed all four apps authorized. The worker had all five required scopes. It successfully checked the workflow newly published from the browser in the same database.
+
+#### 09C · Login and canvas
+
+The owner confirmed that starting a workflow while signed out opened the editor after Google login. Physical trackpad panning, pinch zoom, Fit and Reset worked. The earlier access tests passed again, including denied non-owner requests. In the production editor, loaded six questions, saved the lead draft, reopened it from the dashboard and added Gmail. Moved Gmail above Sheets and back, used Fit, zoom and Reset, then published. The database showed Sheets before Gmail. In a separate unsaved layout check, all five cards fit at 67% with the settings panel open. Edited a field, zoomed in, reset and reloaded without saving those layout test steps. The original three steps remained.
 
 **How to explain it during the demo**
 
