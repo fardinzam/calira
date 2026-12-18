@@ -1,6 +1,6 @@
 # Calira demo release implementation plan
 
-**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B is implemented with a physical trackpad check pending. Task 05 passed with synthetic responses and live Google writes on December 17. Task 06 passed on December 17. Tasks 07 through 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
+**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B is implemented with a physical trackpad check pending. Task 05 passed with synthetic responses and live Google writes on December 17. Task 06 passed on December 17. Task 07 passed with live Google sign-in on December 17. Tasks 08 and 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
 
 **Goal** — By Thursday night, December 17, 2026, the owner can sign in, build a workflow from scratch, publish it, submit a Google Form and inspect the real results. Rehearse Friday morning before the December 18 afternoon demo.
 
@@ -208,12 +208,14 @@ All 192 tests passed on a separate database. Coverage includes empty and unavail
 
 **Files** — `src/app/auth-screen.tsx`, `src/app/login/page.tsx`, `src/app/signup/page.tsx`, `src/auth.ts`, `src/app/api/auth/[...nextauth]/route.ts`, protected pages, both workflow and run Server Actions, `.env.example`, package files and `tests/auth.test.ts`.
 
-- [ ] Use the [Auth.js Google provider](https://authjs.dev/getting-started/providers/google) with library-managed cookie sessions. Confirm compatibility with the installed Next.js version. Configure the local web callback separately from the worker's existing authorization script.
-- [ ] Allow only the configured owner's [Google account ID](https://developers.google.com/identity/openid-connect/openid-connect) (`sub`). Deny access if the setting is missing. Keep the worker token out of the browser and session.
-- [ ] Replace the password form with Continue with Google and provide sign-out. Redirect signup to login. Check the owner session on every private page and inside every Server Action, including metadata loading, publishing, deleting and retrying.
-- [ ] Verify a session survives refresh. Test missing, wrong-account and signed-out sessions against direct page URLs and actions. Confirm denied requests perform no database writes or Google calls.
+- [x] Use the [Auth.js Google provider](https://authjs.dev/getting-started/providers/google) with library-managed cookie sessions. Confirm compatibility with the installed Next.js version. Configure the local web callback separately from the worker's existing authorization script.
+- [x] Allow only the configured owner's [Google account ID](https://developers.google.com/identity/openid-connect/openid-connect) (`sub`). Deny access if the setting is missing. Keep the worker token out of the browser and session.
+- [x] Replace the password form with Continue with Google and provide sign-out. Redirect signup to login. Check the owner session on every private page and inside every Server Action, including metadata loading, publishing, deleting and retrying.
+- [x] Verify a session survives refresh. Test missing, wrong-account and signed-out sessions against direct page URLs and actions. Confirm denied requests perform no database writes or Google calls.
 
 **Local setup** — Create a Google Web application client with `http://localhost:3000/api/auth/callback/google` as the redirect URI. Store the web client in `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` in the ignored `.env.local`. Set `AUTH_URL=http://localhost:3000` and a random `AUTH_SECRET`. Set `AUTH_OWNER_SUB` to the verified Google subject for the owner. Leave the worker's `GOOGLE_*` settings and token file unchanged. Use the localhost URL consistently during the demo.
+
+**Verification on December 17** — Installed Auth.js `5.0.0-beta.32` with Next.js 16.5.2. Two npm overrides keep the worker on Nodemailer 10.1.0 because Auth.js declares an older optional peer for email login. Only Google login is enabled. Verified the separate web client and saved the owner ID locally after checking the signed Google ID token against the configured sender account. The clean-install dry run, build, type check, lint, formatting and 196 automated tests passed. Production HTTP checks with temporary test credentials verified the Google redirect, identity-only scopes, signed-out and non-owner redirects, repeat owner requests and session cookie expiry on sign-out. The owner signed in through Google and confirmed the dashboard stayed open after refresh and sign-out returned to the login page. Confirmed the existing worker grant still has all five scopes and can read Form metadata.
 
 ### 08 · Make every visible promise accurate
 
