@@ -1,3 +1,4 @@
+import { checkWorkflowApps } from "./google/connections";
 import type { Pool, PoolClient } from "pg";
 import { getDb } from "./db";
 import {
@@ -137,7 +138,10 @@ export async function saveWorkflow(
       "INSERT INTO form_poll_state (workflow_id) VALUES ($1)",
       [id],
     );
-    if (input.publish) await startPolling(client, id);
+    if (input.publish) {
+      await checkWorkflowApps(config);
+      await startPolling(client, id);
+    }
     const result = await client.query<WorkflowRow>(
       `${selectWorkflows} WHERE w.id = $1`,
       [id],
@@ -178,12 +182,8 @@ export async function updateWorkflow(
     if (current.enabled && input.config !== undefined && !metadata) {
       throw new Error("Form metadata is required to edit an enabled workflow");
     }
-    const config =
-      input.config === undefined && current.form_id !== formId && !metadata
-        ? null
-        : input.config === undefined
-          ? current.config_json
-          : input.config;
+    const previous =
+      current.form_id === formId || metadata ? current.config_json : null;
     if (current.form_id !== formId) {
       await client.query(
         "UPDATE form_poll_state SET last_checked_at=NULL,last_error=NULL WHERE workflow_id=$1",
@@ -192,12 +192,18 @@ export async function updateWorkflow(
     }
     const prepared =
       input.config === undefined && !metadata
-        ? config
-        : prepareConfig(config, formId, metadata, input.editor);
+        ? previous
+        : prepareConfig(
+            input.config === undefined ? previous : input.config,
+            formId,
+            metadata,
+            input.editor,
+          );
     await client.query(
       "UPDATE workflow SET name = $2, form_id = $3, config_json = $4::jsonb, updated_at = now() WHERE id = $1",
       [id, name, formId, prepared === null ? null : JSON.stringify(prepared)],
     );
+    if (input.publish || current.enabled) await checkWorkflowApps(prepared);
     if (input.publish) await startPolling(client, id);
     const result = await client.query<WorkflowRow>(
       `${selectWorkflows} WHERE w.id = $1`,
@@ -242,6 +248,7 @@ export async function setWorkflowEnabled(
        WHERE id = $1 RETURNING id`,
       [id, enabled, now, config === null ? null : JSON.stringify(config)],
     );
+    if (enabled) await checkWorkflowApps(config);
     if (updated.rowCount === 0) throw new Error("Workflow not found");
     if (enabled) {
       await client.query(

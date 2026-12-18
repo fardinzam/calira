@@ -19,6 +19,7 @@ test("private pages and actions reject signed-out and non-owner sessions before 
   const { default: Edit } = await import("../src/app/workflows/[id]/page");
   const { default: Runs } = await import("../src/app/runs/page");
   const { default: Detail } = await import("../src/app/runs/[id]/page");
+  const { changeConnection } = await import("../src/app/home/actions");
   const actions = await import("../src/app/workflows/actions");
   const { retryGmailAction } = await import("../src/app/runs/[id]/actions");
   const db = t.mock.method(Pool.prototype, "query", () => {
@@ -52,6 +53,7 @@ test("private pages and actions reject signed-out and non-owner sessions before 
       );
       for (const call of [
         () => Home({ searchParams }),
+        () => changeConnection(form),
 
         () => Edit({ params }),
         () => Runs(),

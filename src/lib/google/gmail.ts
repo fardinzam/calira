@@ -54,7 +54,7 @@ export const gmailClient: GmailClient = {
 
     let api: ReturnType<typeof google.gmail>;
     try {
-      api = google.gmail({ version: "v1", auth: await getGoogleAuth() });
+      api = google.gmail({ version: "v1", auth: await getGoogleAuth("Gmail") });
     } catch {
       return {
         ok: false,

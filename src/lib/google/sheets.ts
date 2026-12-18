@@ -15,7 +15,7 @@ export async function appendRow(
   tab: string,
   values: string[],
 ): Promise<ActionResult<{ updatedRange: string }>> {
-  const auth = await getGoogleAuth().catch(() => null);
+  const auth = await getGoogleAuth("Google Sheets").catch(() => null);
   if (!auth)
     return {
       ok: false,

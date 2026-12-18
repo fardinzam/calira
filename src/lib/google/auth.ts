@@ -1,3 +1,4 @@
+import { checkConnected } from "./connections";
 import { readFile } from "node:fs/promises";
 import { OAuth2Client } from "google-auth-library";
 
@@ -46,7 +47,10 @@ export function googleConfig(): {
   };
 }
 
-export async function getGoogleAuth(): Promise<OAuth2Client> {
+export async function getGoogleAuth(
+  app?: keyof typeof appScopes,
+): Promise<OAuth2Client> {
+  if (app) await checkConnected(app);
   const { clientId, clientSecret, tokenFile } = googleConfig();
   let token: unknown;
   try {

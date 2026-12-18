@@ -24,7 +24,7 @@ function stringValue(value: unknown): string {
 function safeBuilderError(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
   if (
-    /^(Pause the workflow|Sheets requires|Missing or incompatible Form question|An action is required|Expected an ordered workflow|Invalid placeholder|Gmail recipient|Workflow name is required|Form ID is required|Complete all required fields|Form metadata does not match|.* question does not match|.* question is required|Select a different question|Request type question needs|Calendar ID is required|Provider time zone must|Filter must|Gmail subject is required|Gmail body is required|Gmail subject must|Unknown message placeholder|Invalid message placeholder|Disable the workflow before|Form metadata is required|Workflow not found|Cannot read Form questions|Could not load Form questions|Google authorization expired)/.test(
+    /^(Reconnect (Google Forms|Google Sheets|Google Calendar|Gmail) in Manage connections|Pause the workflow|Sheets requires|Missing or incompatible Form question|An action is required|Expected an ordered workflow|Invalid placeholder|Gmail recipient|Workflow name is required|Form ID is required|Complete all required fields|Form metadata does not match|.* question does not match|.* question is required|Select a different question|Request type question needs|Calendar ID is required|Provider time zone must|Filter must|Gmail subject is required|Gmail body is required|Gmail subject must|Unknown message placeholder|Invalid message placeholder|Disable the workflow before|Form metadata is required|Workflow not found|Cannot read Form questions|Could not load Form questions|Google authorization expired)/.test(
       message,
     )
   ) {

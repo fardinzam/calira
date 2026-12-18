@@ -61,7 +61,7 @@ export const calendarClient: CalendarClient & CalendarLookupClient = {
     try {
       calendar = google.calendar({
         version: "v3",
-        auth: await getGoogleAuth(),
+        auth: await getGoogleAuth("Google Calendar"),
       });
     } catch {
       return {
@@ -129,7 +129,7 @@ export const calendarClient: CalendarClient & CalendarLookupClient = {
     try {
       calendar = google.calendar({
         version: "v3",
-        auth: await getGoogleAuth(),
+        auth: await getGoogleAuth("Google Calendar"),
       });
     } catch {
       return unavailable(false);

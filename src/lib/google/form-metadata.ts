@@ -43,7 +43,7 @@ function questionType(
 export async function getFormQuestions(formId: string): Promise<FormMetadata> {
   if (!formId.trim()) throw new Error("Form ID is required");
 
-  const auth = await getGoogleAuth();
+  const auth = await getGoogleAuth("Google Forms");
   let form: forms_v1.Schema$Form;
   try {
     const api = google.forms({ version: "v1", auth });

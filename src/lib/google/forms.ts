@@ -33,7 +33,10 @@ export async function listFormResponses(
     if (listResponses) {
       result = await listResponses(request);
     } else {
-      const api = google.forms({ version: "v1", auth: await getGoogleAuth() });
+      const api = google.forms({
+        version: "v1",
+        auth: await getGoogleAuth("Google Forms"),
+      });
       result = await api.forms.responses.list(request);
     }
   } catch (error) {
