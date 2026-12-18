@@ -77,3 +77,91 @@ html:has(#landing-page) {
     transition: none;
   }
 }
+
+[data-tip] {
+  position: relative;
+}
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: calc(100% + 16px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 6px 10px;
+  background: #24251e;
+  color: white;
+  border-radius: 6px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+  visibility: hidden;
+}
+[data-tip]:is(:hover, :focus-visible)::after {
+  visibility: visible;
+}
+
+/* Keep tooltips inside the table and clear of both action buttons. */
+.workflow-actions [data-tip] {
+  position: static;
+}
+.workflow-actions [data-tip]::after {
+  left: auto;
+  right: calc(100% + 6px);
+  z-index: 1;
+}
+
+.editor-panel {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #fffdf9;
+  transition:
+    transform 200ms ease-out,
+    width 200ms ease-out;
+}
+.editor-left {
+  z-index: 30;
+  --slide: -100%;
+}
+.editor-right {
+  z-index: 20;
+  --slide: 100%;
+}
+.editor-panel[data-open="false"] {
+  transform: translateX(var(--slide));
+}
+@media (min-width: 40rem) {
+  .editor-left {
+    position: relative;
+    flex: none;
+    width: 286px;
+  }
+  .editor-left[data-open="false"] {
+    width: 0;
+    transform: none;
+  }
+  .editor-left > aside {
+    position: absolute;
+    right: 0;
+  }
+}
+@media (min-width: 80rem) {
+  .editor-right {
+    position: relative;
+    flex: none;
+    width: 340px;
+  }
+  .editor-right[data-open="false"] {
+    width: 0;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .editor-panel {
+    transition: none;
+  }
+  .editor-panel[data-open="false"] {
+    display: none;
+  }
+}
