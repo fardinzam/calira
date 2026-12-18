@@ -1,3 +1,4 @@
+import { templateSteps } from "@/lib/workflow-templates";
 import { requireOwner } from "@/auth";
 import WorkflowBuilder from "../workflow-builder";
 
@@ -14,9 +15,14 @@ const errors: Record<string, string> = {
 export default async function NewWorkflow({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; template?: string }>;
 }) {
   await requireOwner("build");
-  const { error } = await searchParams;
-  return <WorkflowBuilder initialError={error ? errors[error] : undefined} />;
+  const { error, template } = await searchParams;
+  return (
+    <WorkflowBuilder
+      template={templateSteps(template)}
+      initialError={error ? errors[error] : undefined}
+    />
+  );
 }

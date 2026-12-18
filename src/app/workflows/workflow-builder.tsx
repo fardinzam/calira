@@ -1,11 +1,14 @@
 "use client";
 
+import type { appNames } from "@/lib/workflow-templates";
+type Template = (keyof typeof appNames)[];
 import { useEffect, useRef, useState } from "react";
 import {
   TransformWrapper,
   TransformComponent,
   type ReactZoomPanPinchContentRef,
 } from "react-zoom-pan-pinch";
+import Toast from "../toast";
 import Link from "next/link";
 import {
   ArrowClockwise,
@@ -185,7 +188,18 @@ const operations: Operation[] = [
   },
 ];
 
-function initialEditor(workflow?: EditableWorkflow): EditorState {
+function emptyStep(key: string, id: string): Step {
+  return {
+    id,
+    operationKey: key,
+    columns: key === "sheets" ? [""] : undefined,
+    values: key === "calendar" ? { calendarId: "primary" } : {},
+  };
+}
+function initialEditor(
+  workflow?: EditableWorkflow,
+  template?: Template,
+): EditorState {
   const config = workflow?.config;
   const saved = !config
     ? []
@@ -197,6 +211,14 @@ function initialEditor(workflow?: EditableWorkflow): EditorState {
     operationKey: "forms-new-response",
     values: { formId: workflow?.formId ?? "" },
   };
+  if (template && !workflow)
+    return {
+      name: "Untitled workflow",
+      steps: [
+        trigger,
+        ...template.map((key) => ({ ...emptyStep(key, key), values: {} })),
+      ],
+    };
   return {
     name: workflow?.name ?? "Untitled workflow",
     steps: [
@@ -267,15 +289,42 @@ type EditorState = { name: string; steps: Step[] };
 type HistoryEntry = { state: EditorState; label: string };
 type RailPanel = "search" | "history" | "status" | "settings";
 
+// Keep the content at a fixed width while the canvas gains or loses space.
+function SlidingPanel({
+  side,
+  children,
+}: {
+  side: "left" | "right";
+  children: React.ReactElement | null | undefined;
+}) {
+  const [last, setLast] = useState(children);
+  if (children && children !== last) setLast(children);
+  const open = Boolean(children);
+  return (
+    <div
+      className={"editor-panel editor-" + side}
+      data-open={open}
+      inert={!open}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && !open) setLast(null);
+      }}
+    >
+      {children || last}
+    </div>
+  );
+}
+
 export default function WorkflowBuilder({
   workflow,
+  template,
   initialError,
 }: {
   workflow?: EditableWorkflow;
+  template?: Template;
   initialError?: string;
 }) {
   const [editor, setEditor] = useState<EditorState>(() =>
-    initialEditor(workflow),
+    initialEditor(workflow, template),
   );
   const [past, setPast] = useState<HistoryEntry[]>([]);
   const [future, setFuture] = useState<HistoryEntry[]>([]);
@@ -584,12 +633,7 @@ export default function WorkflowBuilder({
 
   function addOperation(operation: Operation) {
     if (!choices(insertIndex).includes(operation)) return;
-    const step: Step = {
-      id: crypto.randomUUID(),
-      operationKey: operation.key,
-      columns: operation.key === "sheets" ? [""] : undefined,
-      values: operation.key === "calendar" ? { calendarId: "primary" } : {},
-    };
+    const step = emptyStep(operation.key, crypto.randomUUID());
     const next = [...steps];
     next.splice(insertIndex, 0, step);
     commit("Added " + operation.name, { ...editor, steps: next });
@@ -827,14 +871,13 @@ export default function WorkflowBuilder({
           {error}
         </p>
       )}
-      {(busy || notice) && (
-        <p
-          role="status"
-          className="bg-[#e9edda] px-5 py-2 text-sm text-[#4c5420]"
-        >
-          {busy ? "Saving…" : notice}
-        </p>
-      )}
+      {busy ? (
+        <Toast key="busy" pending>
+          Saving…
+        </Toast>
+      ) : notice ? (
+        <Toast key={notice}>{notice}</Toast>
+      ) : null}
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <nav
           aria-label="Builder tools"
@@ -855,168 +898,181 @@ export default function WorkflowBuilder({
           ))}
         </nav>
 
-        {railPanel && (
-          <aside
-            aria-label={`${railPanel} panel`}
-            className="fixed inset-0 z-30 flex flex-col border-r border-[#e8e2da] bg-[#fffdf9] sm:static sm:w-[286px] sm:shrink-0"
-          >
-            <div className="flex items-center justify-between border-b border-[#e8e2da] px-5 py-4">
-              <h2 className="text-base font-medium capitalize">{railPanel}</h2>
-              <button
-                type="button"
-                onClick={() => setRailPanel(null)}
-                aria-label={`Close ${railPanel} panel`}
-                className={`rounded-md p-1.5 hover:bg-[#f3f0ea] ${focus}`}
-              >
-                <X size={19} />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-5">
-              {railPanel === "search" && (
-                <>
-                  <label htmlFor="step-search" className="text-sm font-medium">
-                    Find a step
-                  </label>
-                  <input
-                    id="step-search"
-                    autoFocus
-                    value={stepSearch}
-                    onChange={(event) => setStepSearch(event.target.value)}
-                    placeholder="App or operation"
-                    className={`mt-2 w-full rounded-md border border-[#d9d2c8] px-3 py-2 text-sm ${focus}`}
-                  />
-                  <div className="mt-5 space-y-1">
-                    {searchedSteps.map(({ step, index }) => {
-                      const operation = operationFor(step);
-                      return (
-                        <button
-                          key={step.id}
-                          type="button"
-                          onClick={() => {
-                            // TODO: Center this step on the canvas when navigating from Search.
-                            setSelectedId(step.id);
-                            setRailPanel(null);
-                          }}
-                          className={`flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-[#f3f0ea] ${focus}`}
-                        >
-                          <AppMark app={operation.app} />
-                          <span>
-                            <span className="block text-sm font-medium">
-                              {index === 0 ? "Trigger" : `Step ${index}`}:{" "}
-                              {operation.name}
-                            </span>
-                            <span className="block text-xs text-[#817781]">
-                              {operation.app}
-                            </span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                    {searchedSteps.length === 0 && (
-                      <p className="text-sm text-[#625b65]">No steps match.</p>
-                    )}
-                  </div>
-                </>
-              )}
-              {railPanel === "history" && (
-                <>
-                  <p className="text-sm leading-6 text-[#625b65]">
-                    Recent edits in this session.
-                  </p>
-                  {past.length === 0 ? (
-                    <p className="mt-5 text-sm text-[#817781]">No edits yet.</p>
-                  ) : (
-                    <ol className="mt-5 divide-y divide-[#e8e2da]">
-                      {past
-                        .slice(-8)
-                        .reverse()
-                        .map((entry, index) => (
-                          <li key={index} className="py-3 text-sm">
-                            {entry.label}
-                          </li>
-                        ))}
-                    </ol>
-                  )}
-                </>
-              )}
-              {railPanel === "status" && (
-                <>
-                  <p className="text-sm text-[#625b65]">
-                    {readyCount} of {steps.length} steps have their required
-                    inputs.
-                  </p>
-                  <ol className="mt-5 space-y-2">
-                    {steps.map((step, index) => {
-                      const operation = operationFor(step);
-                      const ready = stepReady(step);
-                      return (
-                        <li key={step.id}>
+        <SlidingPanel side="left">
+          {railPanel && (
+            <aside
+              aria-label={`${railPanel} panel`}
+              className="flex h-full flex-col border-r border-[#e8e2da] bg-[#fffdf9] sm:w-[286px]"
+            >
+              <div className="flex items-center justify-between border-b border-[#e8e2da] px-5 py-4">
+                <h2 className="text-base font-medium capitalize">
+                  {railPanel}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setRailPanel(null)}
+                  aria-label={`Close ${railPanel} panel`}
+                  className={`rounded-md p-1.5 hover:bg-[#f3f0ea] ${focus}`}
+                >
+                  <X size={19} />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-5">
+                {railPanel === "search" && (
+                  <>
+                    <label
+                      htmlFor="step-search"
+                      className="text-sm font-medium"
+                    >
+                      Find a step
+                    </label>
+                    <input
+                      id="step-search"
+                      autoFocus
+                      value={stepSearch}
+                      onChange={(event) => setStepSearch(event.target.value)}
+                      placeholder="App or operation"
+                      className={`mt-2 w-full rounded-md border border-[#d9d2c8] px-3 py-2 text-sm ${focus}`}
+                    />
+                    <div className="mt-5 space-y-1">
+                      {searchedSteps.map(({ step, index }) => {
+                        const operation = operationFor(step);
+                        return (
                           <button
+                            key={step.id}
                             type="button"
                             onClick={() => {
+                              // TODO: Center this step on the canvas when navigating from Search.
                               setSelectedId(step.id);
                               setRailPanel(null);
                             }}
-                            className={`flex w-full items-center gap-2 rounded-md border border-[#e8e2da] px-3 py-2.5 text-left text-sm hover:bg-[#f3f0ea] ${focus}`}
+                            className={`flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-[#f3f0ea] ${focus}`}
                           >
-                            {ready ? (
-                              <CheckCircle
-                                size={18}
-                                className="text-[#4c5420]"
-                              />
-                            ) : (
-                              <WarningCircle
-                                size={18}
-                                className="text-[#9e481f]"
-                              />
-                            )}
-                            <span className="flex-1">
-                              {index === 0 ? "Trigger" : `Step ${index}`}:{" "}
-                              {operation.name}
+                            <AppMark app={operation.app} />
+                            <span>
+                              <span className="block text-sm font-medium">
+                                {index === 0 ? "Trigger" : `Step ${index}`}:{" "}
+                                {operation.name}
+                              </span>
+                              <span className="block text-xs text-[#817781]">
+                                {operation.app}
+                              </span>
                             </span>
                           </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                  <p className="mt-5 text-xs leading-5 text-[#817781]">
-                    Publishing checks your mappings against the latest Form
-                    questions.
-                  </p>
-                </>
-              )}
-              {railPanel === "settings" && (
-                <>
-                  <p className="text-sm leading-6 text-[#625b65]">
-                    Canvas display and editing.
-                  </p>
-                  <label className="mt-5 flex items-center gap-3 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={showStatus}
-                      onChange={(event) => setShowStatus(event.target.checked)}
-                      className="accent-[#626A2A]"
-                    />
-                    Show status on steps
-                  </label>
-                  <button
-                    type="button"
-                    disabled={locked}
-                    onClick={reset}
-                    className={`mt-7 rounded-md border border-[#d9d2c8] px-3 py-2 text-sm font-medium disabled:opacity-50 enabled:hover:bg-[#f3f0ea] ${focus}`}
-                  >
-                    Reset changes
-                  </button>
-                  <p className="mt-3 text-xs leading-5 text-[#817781]">
-                    {workflow?.hasRuns
-                      ? "This workflow has run history and cannot be deleted."
-                      : "Reset can be undone from the top bar."}
-                  </p>
-                </>
-              )}
-            </div>
-          </aside>
-        )}
+                        );
+                      })}
+                      {searchedSteps.length === 0 && (
+                        <p className="text-sm text-[#625b65]">
+                          No steps match.
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
+                {railPanel === "history" && (
+                  <>
+                    <p className="text-sm leading-6 text-[#625b65]">
+                      Recent edits in this session.
+                    </p>
+                    {past.length === 0 ? (
+                      <p className="mt-5 text-sm text-[#817781]">
+                        No edits yet.
+                      </p>
+                    ) : (
+                      <ol className="mt-5 divide-y divide-[#e8e2da]">
+                        {past
+                          .slice(-8)
+                          .reverse()
+                          .map((entry, index) => (
+                            <li key={index} className="py-3 text-sm">
+                              {entry.label}
+                            </li>
+                          ))}
+                      </ol>
+                    )}
+                  </>
+                )}
+                {railPanel === "status" && (
+                  <>
+                    <p className="text-sm text-[#625b65]">
+                      {readyCount} of {steps.length} steps have their required
+                      inputs.
+                    </p>
+                    <ol className="mt-5 space-y-2">
+                      {steps.map((step, index) => {
+                        const operation = operationFor(step);
+                        const ready = stepReady(step);
+                        return (
+                          <li key={step.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedId(step.id);
+                                setRailPanel(null);
+                              }}
+                              className={`flex w-full items-center gap-2 rounded-md border border-[#e8e2da] px-3 py-2.5 text-left text-sm hover:bg-[#f3f0ea] ${focus}`}
+                            >
+                              {ready ? (
+                                <CheckCircle
+                                  size={18}
+                                  className="text-[#4c5420]"
+                                />
+                              ) : (
+                                <WarningCircle
+                                  size={18}
+                                  className="text-[#9e481f]"
+                                />
+                              )}
+                              <span className="flex-1">
+                                {index === 0 ? "Trigger" : `Step ${index}`}:{" "}
+                                {operation.name}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    <p className="mt-5 text-xs leading-5 text-[#817781]">
+                      Publishing checks your mappings against the latest Form
+                      questions.
+                    </p>
+                  </>
+                )}
+                {railPanel === "settings" && (
+                  <>
+                    <p className="text-sm leading-6 text-[#625b65]">
+                      Canvas display and editing.
+                    </p>
+                    <label className="mt-5 flex items-center gap-3 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={showStatus}
+                        onChange={(event) =>
+                          setShowStatus(event.target.checked)
+                        }
+                        className="accent-[#626A2A]"
+                      />
+                      Show status on steps
+                    </label>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={reset}
+                      className={`mt-7 rounded-md border border-[#d9d2c8] px-3 py-2 text-sm font-medium disabled:opacity-50 enabled:hover:bg-[#f3f0ea] ${focus}`}
+                    >
+                      Reset changes
+                    </button>
+                    <p className="mt-3 text-xs leading-5 text-[#817781]">
+                      {workflow?.hasRuns
+                        ? "This workflow has run history and cannot be deleted."
+                        : "Reset can be undone from the top bar."}
+                    </p>
+                  </>
+                )}
+              </div>
+            </aside>
+          )}
+        </SlidingPanel>
 
         <CanvasViewport onDeselect={() => setSelectedId(null)}>
           <div className="mx-auto flex w-full max-w-[650px] flex-col items-center px-5 py-8 sm:px-8 sm:py-12">
@@ -1172,338 +1228,347 @@ export default function WorkflowBuilder({
           </div>
         </CanvasViewport>
 
-        {selectedStep && selectedOperation && (
-          <aside
-            aria-label="Step settings"
-            className="fixed inset-0 z-20 flex flex-col border-l border-[#e8e2da] bg-[#fffdf9] xl:static xl:w-[340px] xl:shrink-0"
-          >
-            <div className="flex items-center justify-between border-b border-[#e8e2da] px-5 py-5">
-              <div>
-                <h2 className="text-base font-medium">Step settings</h2>
-                <p className="mt-1 text-xs text-[#817781]">
-                  {selectedIndex === 0
-                    ? "Trigger"
-                    : `Step ${selectedIndex} · ${selectedOperation.kind}`}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedId(null)}
-                aria-label="Close step settings"
-                className={`rounded-md p-2 hover:bg-[#f3f0ea] ${focus}`}
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto px-5 py-6">
-              <div className="flex items-center gap-3">
-                <AppMark app={selectedOperation.app} />
+        <SlidingPanel side="right">
+          {selectedStep && selectedOperation && (
+            <aside
+              aria-label="Step settings"
+              className="flex h-full flex-col border-l border-[#e8e2da] bg-[#fffdf9] xl:w-[340px]"
+            >
+              <div className="flex items-center justify-between border-b border-[#e8e2da] px-5 py-5">
                 <div>
-                  <p className="text-sm font-medium">{selectedOperation.app}</p>
-                  <p className="text-xs text-[#625b65]">
-                    {selectedOperation.name}
+                  <h2 className="text-base font-medium">Step settings</h2>
+                  <p className="mt-1 text-xs text-[#817781]">
+                    {selectedIndex === 0
+                      ? "Trigger"
+                      : `Step ${selectedIndex} · ${selectedOperation.kind}`}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(null)}
+                  aria-label="Close step settings"
+                  className={`rounded-md p-2 hover:bg-[#f3f0ea] ${focus}`}
+                >
+                  <X size={20} />
+                </button>
               </div>
-              <p className="mt-4 border-b border-[#e8e2da] pb-5 text-sm leading-6 text-[#625b65]">
-                {selectedOperation.description}.
-              </p>
-              {selectedIndex === 0 ? (
-                <div className="mt-6 space-y-3 text-sm">
-                  <label htmlFor="formId" className="font-medium">
-                    Form ID
-                  </label>
-                  <input
-                    id="formId"
-                    name="formId"
-                    value={steps[0].values.formId}
-                    disabled={loading || locked}
-                    placeholder="Paste the Google Form ID"
-                    onChange={(event) => {
-                      setField("formId", event.target.value);
-                      setMetadata(null);
-                      setFormError("");
-                    }}
-                    className={`mt-2 w-full rounded-md border border-[#d9d2c8] bg-white px-3 py-2.5 ${focus}`}
-                  />
-                  <p className="text-xs leading-5 text-[#625b65]">
-                    Copy the ID between /d/ and /edit in the Google Forms editor
-                    URL.
-                  </p>
-                  <button
-                    type="button"
-                    disabled={!formId || loading}
-                    onClick={() => {
-                      setLoading(true);
-                      setFormError("");
-                      setRequest({ id: formId });
-                    }}
-                    className={`w-full rounded-md bg-[#626A2A] px-3 py-2 text-white disabled:opacity-50 ${focus}`}
-                  >
-                    {loading
-                      ? "Loading questions…"
-                      : questions.length
-                        ? "Refresh questions"
-                        : "Load questions"}
-                  </button>
-                  {formError && (
-                    <p role="alert" className="text-[#9e481f]">
-                      {formError}
+              <div className="flex-1 overflow-y-auto px-5 py-6">
+                <div className="flex items-center gap-3">
+                  <AppMark app={selectedOperation.app} />
+                  <div>
+                    <p className="text-sm font-medium">
+                      {selectedOperation.app}
                     </p>
-                  )}
-                  {questions.length > 0 && (
-                    <div>
-                      <p role="status" className="font-medium">
-                        {questions.length}{" "}
-                        {questions.length === 1 ? "question" : "questions"}{" "}
-                        available
-                      </p>
-                      <ul className="mt-2 divide-y divide-[#e8e2da]">
-                        {questions.map((q) => (
-                          <li
-                            key={q.id}
-                            className="py-2 [overflow-wrap:anywhere]"
-                          >
-                            {q.title}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                    <p className="text-xs text-[#625b65]">
+                      {selectedOperation.name}
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                <div className="mt-6 space-y-5">
-                  <h3 className="text-sm font-medium">Inputs</h3>
-                  {selectedOperation.fields.map(
-                    ({ key, label, placeholder }) => {
-                      const value = fieldValue(selectedStep, key);
-                      const columns = selectedStep.columns;
-                      const columnIndex = Number(key.slice(7));
-                      const id = selectedStep.id + "-" + key;
-                      const select =
-                        key === "questionId" ||
-                        key === "dateQuestionId" ||
-                        key === "timeQuestionId";
-                      const type =
-                        key === "dateQuestionId"
-                          ? "date"
-                          : key === "timeQuestionId"
-                            ? "time"
-                            : undefined;
-                      const options = questions.filter((q) =>
-                        compatibleQuestion(q, type),
-                      );
-                      const error = fieldError(selectedStep, key);
-                      const props = {
-                        id,
-                        value,
-                        placeholder,
-                        disabled: locked,
-                        className: `mt-2 w-full rounded-md border border-[#d9d2c8] bg-white px-3 py-2.5 text-sm ${focus}`,
-                        onChange: (
-                          event: React.ChangeEvent<
-                            | HTMLInputElement
-                            | HTMLTextAreaElement
-                            | HTMLSelectElement
-                          >,
-                        ) => setField(key, event.target.value),
-                      };
-                      return (
-                        <div key={key}>
-                          <label
-                            htmlFor={id}
-                            className="block text-sm font-medium"
-                          >
-                            {label}
-                            {key !== "description" && (
-                              <span className="text-[#9e481f]"> *</span>
-                            )}
-                          </label>
-                          {select ? (
-                            <select
-                              {...props}
-                              title={options.find((q) => q.id === value)?.title}
+                <p className="mt-4 border-b border-[#e8e2da] pb-5 text-sm leading-6 text-[#625b65]">
+                  {selectedOperation.description}.
+                </p>
+                {selectedIndex === 0 ? (
+                  <div className="mt-6 space-y-3 text-sm">
+                    <label htmlFor="formId" className="font-medium">
+                      Form ID
+                    </label>
+                    <input
+                      id="formId"
+                      name="formId"
+                      value={steps[0].values.formId}
+                      disabled={loading || locked}
+                      placeholder="Paste the Google Form ID"
+                      onChange={(event) => {
+                        setField("formId", event.target.value);
+                        setMetadata(null);
+                        setFormError("");
+                      }}
+                      className={`mt-2 w-full rounded-md border border-[#d9d2c8] bg-white px-3 py-2.5 ${focus}`}
+                    />
+                    <p className="text-xs leading-5 text-[#625b65]">
+                      Copy the ID between /d/ and /edit in the Google Forms
+                      editor URL.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={!formId || loading}
+                      onClick={() => {
+                        setLoading(true);
+                        setFormError("");
+                        setRequest({ id: formId });
+                      }}
+                      className={`w-full rounded-md bg-[#626A2A] px-3 py-2 text-white disabled:opacity-50 ${focus}`}
+                    >
+                      {loading
+                        ? "Loading questions…"
+                        : questions.length
+                          ? "Refresh questions"
+                          : "Load questions"}
+                    </button>
+                    {formError && (
+                      <p role="alert" className="text-[#9e481f]">
+                        {formError}
+                      </p>
+                    )}
+                    {questions.length > 0 && (
+                      <div>
+                        <p role="status" className="font-medium">
+                          {questions.length}{" "}
+                          {questions.length === 1 ? "question" : "questions"}{" "}
+                          available
+                        </p>
+                        <ul className="mt-2 divide-y divide-[#e8e2da]">
+                          {questions.map((q) => (
+                            <li
+                              key={q.id}
+                              className="py-2 [overflow-wrap:anywhere]"
                             >
-                              <option value="">{placeholder}</option>
-                              {value &&
-                                !options.some((q) => q.id === value) && (
-                                  <option value={value}>
-                                    Question unavailable
-                                  </option>
-                                )}
-                              {options.map((q) => (
-                                <option key={q.id} value={q.id}>
-                                  {q.title}
-                                </option>
-                              ))}
-                            </select>
-                          ) : key === "body" || key === "description" ? (
-                            <textarea {...props} rows={4} />
-                          ) : (
-                            <input {...props} />
-                          )}
-                          {error && (value || showErrors) && !loading && (
-                            <p className="mt-1 text-xs text-[#9e481f]">
-                              {error}
-                            </p>
-                          )}
-                          {!select &&
-                            key !== "spreadsheetId" &&
-                            key !== "tab" &&
-                            key !== "calendarId" &&
-                            key !== "equals" &&
-                            questions.length > 0 && (
+                              {q.title}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-6 space-y-5">
+                    <h3 className="text-sm font-medium">Inputs</h3>
+                    {selectedOperation.fields.map(
+                      ({ key, label, placeholder }) => {
+                        const value = fieldValue(selectedStep, key);
+                        const columns = selectedStep.columns;
+                        const columnIndex = Number(key.slice(7));
+                        const id = selectedStep.id + "-" + key;
+                        const select =
+                          key === "questionId" ||
+                          key === "dateQuestionId" ||
+                          key === "timeQuestionId";
+                        const type =
+                          key === "dateQuestionId"
+                            ? "date"
+                            : key === "timeQuestionId"
+                              ? "time"
+                              : undefined;
+                        const options = questions.filter((q) =>
+                          compatibleQuestion(q, type),
+                        );
+                        const error = fieldError(selectedStep, key);
+                        const props = {
+                          id,
+                          value,
+                          placeholder,
+                          disabled: locked,
+                          className: `mt-2 w-full rounded-md border border-[#d9d2c8] bg-white px-3 py-2.5 text-sm ${focus}`,
+                          onChange: (
+                            event: React.ChangeEvent<
+                              | HTMLInputElement
+                              | HTMLTextAreaElement
+                              | HTMLSelectElement
+                            >,
+                          ) => setField(key, event.target.value),
+                        };
+                        return (
+                          <div key={key}>
+                            <label
+                              htmlFor={id}
+                              className="block text-sm font-medium"
+                            >
+                              {label}
+                              {key !== "description" && (
+                                <span className="text-[#9e481f]"> *</span>
+                              )}
+                            </label>
+                            {select ? (
                               <select
-                                aria-label={"Insert data into " + label}
-                                disabled={locked}
-                                value=""
-                                className={`mt-2 w-full rounded-md bg-[#f3f0ea] p-2 text-xs ${focus}`}
-                                onChange={(event) => {
-                                  if (event.target.value)
-                                    setField(
-                                      key,
-                                      (key === "to" ? "" : value) +
-                                        event.target.value,
-                                    );
-                                }}
+                                {...props}
+                                title={
+                                  options.find((q) => q.id === value)?.title
+                                }
                               >
-                                <option value="">Insert Form answer</option>
-                                {questions.map((q) => (
-                                  <option key={q.id} value={"{{" + q.id + "}}"}>
+                                <option value="">{placeholder}</option>
+                                {value &&
+                                  !options.some((q) => q.id === value) && (
+                                    <option value={value}>
+                                      Question unavailable
+                                    </option>
+                                  )}
+                                {options.map((q) => (
+                                  <option key={q.id} value={q.id}>
                                     {q.title}
                                   </option>
                                 ))}
                               </select>
+                            ) : key === "body" || key === "description" ? (
+                              <textarea {...props} rows={4} />
+                            ) : (
+                              <input {...props} />
                             )}
-                          {columns &&
-                            key.startsWith("column-") &&
-                            !locked &&
-                            columns.length > 1 && (
-                              <div className="mt-2 flex gap-3 text-xs text-[#626A2A]">
-                                {[-1, 1].map((direction) => {
-                                  const target = columnIndex + direction;
-                                  if (target < 0 || target >= columns.length)
-                                    return null;
-                                  return (
-                                    <button
-                                      key={direction}
-                                      type="button"
-                                      onClick={() => {
-                                        const next = [...columns];
-                                        [next[target], next[columnIndex]] = [
-                                          next[columnIndex],
-                                          next[target],
-                                        ];
-                                        updateColumns(next);
-                                      }}
-                                    >
-                                      {direction < 0
-                                        ? "Move left"
-                                        : "Move right"}
-                                    </button>
-                                  );
-                                })}
-                                <button
-                                  type="button"
-                                  className="text-[#9e481f]"
-                                  onClick={() =>
-                                    updateColumns(
-                                      columns.filter(
-                                        (_, i) => i !== columnIndex,
-                                      ),
-                                    )
-                                  }
+                            {error && (value || showErrors) && !loading && (
+                              <p className="mt-1 text-xs text-[#9e481f]">
+                                {error}
+                              </p>
+                            )}
+                            {!select &&
+                              key !== "spreadsheetId" &&
+                              key !== "tab" &&
+                              key !== "calendarId" &&
+                              key !== "equals" &&
+                              questions.length > 0 && (
+                                <select
+                                  aria-label={"Insert data into " + label}
+                                  disabled={locked}
+                                  value=""
+                                  className={`mt-2 w-full rounded-md bg-[#f3f0ea] p-2 text-xs ${focus}`}
+                                  onChange={(event) => {
+                                    if (event.target.value)
+                                      setField(
+                                        key,
+                                        (key === "to" ? "" : value) +
+                                          event.target.value,
+                                      );
+                                  }}
                                 >
-                                  Remove column
-                                </button>
-                              </div>
-                            )}
-                          {value.includes("{{") && !error && (
-                            <p className="mt-1 text-xs break-words text-[#625b65]">
-                              {value.replace(
-                                /\{\{([^{}]+)\}\}/g,
-                                (_, id) =>
-                                  questions.find((q) => q.id === id)?.title ??
-                                  "",
+                                  <option value="">Insert Form answer</option>
+                                  {questions.map((q) => (
+                                    <option
+                                      key={q.id}
+                                      value={"{{" + q.id + "}}"}
+                                    >
+                                      {q.title}
+                                    </option>
+                                  ))}
+                                </select>
                               )}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    },
-                  )}
-                  {selectedStep.columns && !locked && (
-                    <button
-                      className="flex items-center gap-2 text-sm font-medium text-[#626A2A]"
-                      type="button"
-                      onClick={() =>
-                        updateColumns([...(selectedStep.columns ?? []), ""])
-                      }
-                    >
-                      <Plus size={16} />
-                      Add column
-                    </button>
-                  )}
-                </div>
-              )}
-              {!stepReady(selectedStep) && (
-                <p className="mt-6 flex items-start gap-2 rounded-md bg-[#fbf3ed] p-3 text-xs leading-5 text-[#79401f]">
-                  <WarningCircle
-                    size={17}
-                    className="mt-0.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  {questions.length
-                    ? "Complete the required inputs."
-                    : "Load form questions to continue."}
-                </p>
-              )}
-              {selectedIndex > 0 && !locked && (
-                <div className="mt-8 border-t border-[#e8e2da] pt-5">
-                  <p className="mb-3 text-xs text-[#817781]">
-                    Arrange this step
+                            {columns &&
+                              key.startsWith("column-") &&
+                              !locked &&
+                              columns.length > 1 && (
+                                <div className="mt-2 flex gap-3 text-xs text-[#626A2A]">
+                                  {[-1, 1].map((direction) => {
+                                    const target = columnIndex + direction;
+                                    if (target < 0 || target >= columns.length)
+                                      return null;
+                                    return (
+                                      <button
+                                        key={direction}
+                                        type="button"
+                                        onClick={() => {
+                                          const next = [...columns];
+                                          [next[target], next[columnIndex]] = [
+                                            next[columnIndex],
+                                            next[target],
+                                          ];
+                                          updateColumns(next);
+                                        }}
+                                      >
+                                        {direction < 0
+                                          ? "Move left"
+                                          : "Move right"}
+                                      </button>
+                                    );
+                                  })}
+                                  <button
+                                    type="button"
+                                    className="text-[#9e481f]"
+                                    onClick={() =>
+                                      updateColumns(
+                                        columns.filter(
+                                          (_, i) => i !== columnIndex,
+                                        ),
+                                      )
+                                    }
+                                  >
+                                    Remove column
+                                  </button>
+                                </div>
+                              )}
+                            {value.includes("{{") && !error && (
+                              <p className="mt-1 text-xs break-words text-[#625b65]">
+                                {value.replace(
+                                  /\{\{([^{}]+)\}\}/g,
+                                  (_, id) =>
+                                    questions.find((q) => q.id === id)?.title ??
+                                    "",
+                                )}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      },
+                    )}
+                    {selectedStep.columns && !locked && (
+                      <button
+                        className="flex items-center gap-2 text-sm font-medium text-[#626A2A]"
+                        type="button"
+                        onClick={() =>
+                          updateColumns([...(selectedStep.columns ?? []), ""])
+                        }
+                      >
+                        <Plus size={16} />
+                        Add column
+                      </button>
+                    )}
+                  </div>
+                )}
+                {!stepReady(selectedStep) && (
+                  <p className="mt-6 flex items-start gap-2 rounded-md bg-[#fbf3ed] p-3 text-xs leading-5 text-[#79401f]">
+                    <WarningCircle
+                      size={17}
+                      className="mt-0.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    {questions.length
+                      ? "Complete the required inputs."
+                      : "Load form questions to continue."}
                   </p>
-                  <div className="flex gap-2">
+                )}
+                {selectedIndex > 0 && !locked && (
+                  <div className="mt-8 border-t border-[#e8e2da] pt-5">
+                    <p className="mb-3 text-xs text-[#817781]">
+                      Arrange this step
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => moveStep(selectedId!, selectedIndex - 1)}
+                        disabled={selectedIndex <= firstAction}
+                        className={`inline-flex items-center gap-1 rounded-md border border-[#e8e2da] px-3 py-2 text-xs hover:bg-[#f3f0ea] disabled:opacity-40 ${focus}`}
+                      >
+                        <ArrowUp size={15} aria-hidden="true" />
+                        Move up
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveStep(selectedId!, selectedIndex + 1)}
+                        disabled={
+                          selectedIndex < firstAction ||
+                          selectedIndex >= steps.length - 1
+                        }
+                        className={`inline-flex items-center gap-1 rounded-md border border-[#e8e2da] px-3 py-2 text-xs hover:bg-[#f3f0ea] disabled:opacity-40 ${focus}`}
+                      >
+                        <ArrowDown size={15} aria-hidden="true" />
+                        Move down
+                      </button>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => moveStep(selectedId!, selectedIndex - 1)}
-                      disabled={selectedIndex <= firstAction}
-                      className={`inline-flex items-center gap-1 rounded-md border border-[#e8e2da] px-3 py-2 text-xs hover:bg-[#f3f0ea] disabled:opacity-40 ${focus}`}
+                      onClick={removeSelected}
+                      className={`mt-4 inline-flex items-center gap-2 text-xs font-medium text-[#9e481f] underline underline-offset-4 ${focus}`}
                     >
-                      <ArrowUp size={15} aria-hidden="true" />
-                      Move up
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveStep(selectedId!, selectedIndex + 1)}
-                      disabled={
-                        selectedIndex < firstAction ||
-                        selectedIndex >= steps.length - 1
-                      }
-                      className={`inline-flex items-center gap-1 rounded-md border border-[#e8e2da] px-3 py-2 text-xs hover:bg-[#f3f0ea] disabled:opacity-40 ${focus}`}
-                    >
-                      <ArrowDown size={15} aria-hidden="true" />
-                      Move down
+                      <Trash size={16} aria-hidden="true" />
+                      Remove step
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={removeSelected}
-                    className={`mt-4 inline-flex items-center gap-2 text-xs font-medium text-[#9e481f] underline underline-offset-4 ${focus}`}
-                  >
-                    <Trash size={16} aria-hidden="true" />
-                    Remove step
-                  </button>
-                </div>
-              )}
-            </div>
-            <p className="border-t border-[#e8e2da] px-5 py-4 text-xs leading-5 text-[#817781]">
-              {enabled
-                ? "Pause to edit this workflow."
-                : "Save a draft to keep your changes."}
-            </p>
-          </aside>
-        )}
+                )}
+              </div>
+              <p className="border-t border-[#e8e2da] px-5 py-4 text-xs leading-5 text-[#817781]">
+                {enabled
+                  ? "Pause to edit this workflow."
+                  : "Save a draft to keep your changes."}
+              </p>
+            </aside>
+          )}
+        </SlidingPanel>
       </div>
 
       <dialog
