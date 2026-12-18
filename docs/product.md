@@ -1,12 +1,28 @@
-# Automator — Product Scope
+# Calira — Product Scope
 
-## Purpose
+## Current product and boundaries
+
+The first release supports one Google Forms trigger, an optional equality filter immediately after it and one to three actions. Add a Sheets row, create a Calendar event or send a Gmail message. Use each action once in any order and map inputs from the submitted form. Outputs from earlier actions, repeated steps, branching and delays remain future options.
+
+Google Sheets adds one operation in this release, appending a row in the configured column order.
+
+The local demo is private to one Google account. The owner can start a workflow from scratch, load form questions, configure steps on the canvas and save a draft or publish. Opening the editor alone creates no record. Pause before editing a published workflow. The dashboard lists saved workflows, shows Google permissions and links to each run’s results. A filter mismatch skips all actions.
+
+The original consultation flow remains supported. See the [demo release plan](plans/post-mvp-01-demo-release.md) for current checks. Independent user accounts, team access, public hosting and per-user integration credentials remain outside this release.
+
+## Open product decisions
+
+- Whether to allow repeated actions, more filter positions or mapping from earlier action results.
+
+## Original MVP scope
+
+### Purpose
 
 Automator is a working portfolio product that turns a Google Form response into a small, reliable workflow. It demonstrates an end-to-end service: a user configures a workflow, the service detects a new response, performs actions in order, and shows what happened. It has deliberately limited integrations and workflow tools. It is not a general Zapier clone.
 
 The first version prioritizes correct automation and clear run results over visual polish or a flexible canvas. It should be useful for its narrow task, while remaining small enough for one developer to build, operate, and explain.
 
-## Intended user and concrete workflow
+### Intended user and concrete workflow
 
 The intended user is a solo service provider who collects consultation requests with Google Forms and manages their schedule in Google Calendar. They want each qualifying request placed on their calendar and acknowledged by email without copying information between apps.
 
@@ -20,9 +36,9 @@ The reference workflow is:
 
 This is one example workflow, not a promise to support arbitrary Form structures or every Calendar and Gmail feature. The required Form fields and the provider's time zone must be clear during setup. A response with missing or invalid required values fails visibly rather than creating a misleading event or email.
 
-## MVP features
+### MVP features
 
-### Interface
+#### Interface
 
 - A bare landing page that explains the example use case.
 - A simple home page listing saved workflows and recent runs.
@@ -30,7 +46,7 @@ This is one example workflow, not a promise to support arbitrary Form structures
 - A run detail view showing each step's status and useful error information.
 - A login placeholder may exist for the interface, but app accounts and multi-user access are not part of the MVP.
 
-### Integrations and execution
+#### Integrations and execution
 
 - Google Forms is the only trigger. The service checks for new responses on a schedule, fetches all available new responses, and records response IDs so the same submission does not start a second run. The first version handles new submissions; edits to an existing response do not start another run.
 - Google Calendar creates one event per qualifying response. The MVP does not check availability or prevent scheduling conflicts.
@@ -39,7 +55,7 @@ This is one example workflow, not a promise to support arbitrary Form structures
 - The builder supports the field mapping needed for the reference workflow. It does not expose every field or operation in the Google APIs.
 - Steps execute in order. The service stores the outcome of each step and the identifiers returned by successful Google actions.
 
-### Authorization and failures
+#### Authorization and failures
 
 - The MVP runs with one developer-controlled Google account. Google authorization for Forms, Calendar, and Gmail is required. App login and account-specific Google connections come later.
 - Invalid configuration, missing permissions, invalid response values, and API failures appear in the run history with a clear failed state.
@@ -47,7 +63,7 @@ This is one example workflow, not a promise to support arbitrary Form structures
 - Temporary API failures can be retried in a bounded way. If the outcome of a Gmail send request is unknown, the run shows **send outcome uncertain**; a manual retry warns that it might send a duplicate.
 - Gmail usage stays within ordinary account and API limits. The MVP is for individual acknowledgements, not bulk sending.
 
-## Explicit non-goals for the MVP
+### Explicit non-goals for the MVP
 
 - A general automation marketplace or support for apps beyond Forms, Calendar, and Gmail.
 - Delay, Human in the Loop, Looping, or Paths.
@@ -58,7 +74,7 @@ This is one example workflow, not a promise to support arbitrary Form structures
 - Gmail reading, HTML email, attachments, aliases, campaigns, or delivery tracking.
 - Production-scale throughput or a claim that the product has an established consumer base.
 
-## User-visible behavior
+### User-visible behavior
 
 - A provider can save a workflow before enabling it and can tell whether it is enabled.
 - A new qualifying Form submission eventually appears as a run. Polling means it is not instant; the interface must not promise real-time execution.
@@ -67,7 +83,7 @@ This is one example workflow, not a promise to support arbitrary Form structures
 - A failed or partially failed run shows which step stopped, what the provider can do next, and whether retrying could duplicate an email.
 - Disabling a workflow prevents later submissions from starting new runs.
 
-## Acceptance criteria
+### Acceptance criteria
 
 The MVP is complete when all of the following can be demonstrated with a developer-controlled Google account and the reference Form:
 
@@ -81,7 +97,7 @@ The MVP is complete when all of the following can be demonstrated with a develop
 8. An uncertain Gmail send outcome is labeled as such before any manual retry.
 9. The reference workflow continues processing new submissions after the app server restarts, using its saved workflow and processed-response records.
 
-## Post-MVP expansion
+### Post-MVP expansion
 
 After the core workflow is dependable, compare established auth solutions such as Better Auth and Supabase, then add real app accounts and account-specific Google connections. After, add workflow tools in this order as they prove useful:
 

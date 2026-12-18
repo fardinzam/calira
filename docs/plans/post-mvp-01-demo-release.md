@@ -1,6 +1,6 @@
 # Calira demo release implementation plan
 
-**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B is implemented with a physical trackpad check pending. Task 05 passed with synthetic responses and live Google writes on December 17. Task 06 passed on December 17. Task 07 passed with live Google sign-in on December 17. Task 08 is implemented with the final laptop walkthrough pending. Task 09 remains pending. Task 10 is optional and deferred until after Friday's demo.
+**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B passed the physical trackpad check on December 17. Task 05 passed with synthetic responses and live Google writes on December 17. Task 06 passed on December 17. Task 07 passed with live Google sign-in on December 17. Task 08 is implemented with the final laptop walkthrough pending. Task 09 passed the Thursday live workflow checks. Friday’s final walkthrough and owner review remain pending. Task 10 is optional and deferred until after Friday's demo.
 
 **Goal** — By Thursday night, December 17, 2026, the owner can sign in, build a workflow from scratch, publish it, submit a Google Form and inspect the real results. Rehearse Friday morning before the December 18 afternoon demo.
 
@@ -238,7 +238,7 @@ Checked all five live Google permissions across the four apps. The email shown i
 - [ ] At presentation resolution, fit the workflow, zoom in to explain a mapping, pan to the next action and reset the view before publishing. Verify the published order matches the canvas.
 - [x] Use distinct Forms or pause unrelated workflows. Build lead capture live, show a saved appointment workflow and edit the priority filter. Submit fresh responses after publishing. Inspect run details and verify the actual inbox, sheet and calendar. Keep the terminal out of the presentation.
 - [x] Restart the worker and confirm no duplicate effects. Use mocked failures for recovery tests. Keep a previously verified run available if the network fails during the presentation.
-- [ ] Record the actual commands, dates, results and omissions below. Update [product](../product.md), [architecture](../architecture.md) and [decisions](../decisions.md) to reflect shipped behavior. Obtain a separate read-only critic review, resolve findings and stop for owner review.
+- [x] Record the actual commands, dates, results and omissions below. Update [product](../product.md), [architecture](../architecture.md) and [decisions](../decisions.md) to reflect shipped behavior. Obtain a separate read-only critic review, resolve findings and stop for owner review.
 
 #### 09A · Thursday release checks
 
@@ -278,6 +278,26 @@ The six-question Form has no dedicated priority field. Used Paragraph Notes for 
 
 Restarted the single worker with Priority notification active and the other workflows paused. Its successful poll time advanced. Before and after the restart there were six distinct submissions and six runs across the three rehearsal workflows. Attempt counts were unchanged. Read-back confirmed one Sheets row, one Calendar event without guests and three personalized inbox messages. The automated suite covered uncertain sends, interrupted appends, Calendar reconciliation and restarting after confirmed steps. No failures were injected into live services.
 
+#### 09H · Friday presentation guide
+
+On Thursday, seven synthetic submissions produced three successful runs, three filtered runs and the initial failed lead run. All three rehearsal workflows are paused. The original seven workflows were left alone. The tests used fixed recipients in the owner inbox. The Form also requires a date and time for lead and priority submissions even though only the appointment workflow uses those answers.
+
+**Friday check** — Repeat the presentation at the intended browser zoom with both physical devices. Pan between actions on a populated canvas, check Fit and Reset with the side panel open, and review the remaining controls before publishing. Thursday’s physical gesture check used a blank canvas. The longer canvas checks used browser controls. Friday’s audience-facing walkthrough is still pending.
+
+- **Before presenting**, open the dashboard, the response form, the Leads tab and a Gmail search restricted to rehearsal subjects. Keep the successful Lead capture run showing `Leads!A2:C2` open in a separate tab. Hide the terminal and personal notifications.
+- **Start with the problem.** “Someone fills out a form. I want to record their request and send a personal reply without copying the same details twice.”
+- **Build lead capture.** Load the form questions. Map the name, request type and notes into three columns on the `Leads` tab. Fill in the notes field since it is mapped. Set Gmail to the controlled demo inbox and insert the name in the message. Fit the canvas and point out the order before publishing.
+- **Submit once.** While waiting for the next poll, show the saved appointment workflow. Explain how a filter skips both actions, then show where to change the priority rule. Keep other workflows on the same form paused.
+- **Show the result.** Refresh the dashboard and open the run. Compare the recorded steps with the new sheet row and inbox message. Pause the workflow when finished.
+- **If the network fails**, show the saved run already open and explain that it came from rehearsal. If the result is uncertain, inspect the destination before doing anything that could repeat the action.
+
+**Likely questions**
+
+- **Why does it take a minute?** The worker checks for new submissions on a timer. Polling kept the local setup simple.
+- **Can a submission run twice?** A unique workflow and response pair prevents duplicate runs. A crash during an external write can still leave its outcome unknown. Calira records that uncertainty and avoids blindly repeating the write.
+- **What if I change a workflow?** Each run keeps the instructions it received when the submission was recorded. Later edits apply to new submissions.
+- **What are the limits?** One owner, one Forms trigger, an optional equality filter and up to three different Google actions. Calendar creates an event without checking whether the time is free.
+
 **How to explain it during the demo**
 
 > When I publish, Calira saves the steps in the order I chose. A background worker checks Google Forms about once a minute, even if I close the browser. Each submission gets a run with a copy of those steps. The worker records each result, so I can see where it stopped and which actions already succeeded.
@@ -301,11 +321,11 @@ If Sheets threatens rehearsal time, remove it from the picker and marketing, and
 
 The operability plan proposes `006_worker_status`. If this release ships `006_ordered_steps`, give worker health the next free migration number when revisiting that plan. The AWS plan remains deferred and still depends on operability review.
 
-| Evidence                                                          | Result                                                     |
-| ----------------------------------------------------------------- | ---------------------------------------------------------- |
-| Database recovery and migration checks                            | Passed locally on 2026-12-16. Four migration tests passed. |
-| Automated tests, typecheck, formatting, lint and build            | Pending                                                    |
-| Live Google operations and filtered submission                    | Original flow passed 2026-12-16. Composed flows pending.   |
-| Canvas gestures, controls and reordering at different zoom levels | Browser passed. Physical trackpad check pending.           |
-| Login, access denial, editing and restart rehearsal               | Pending                                                    |
-| Deferred items, critic findings and owner review                  | Pending                                                    |
+| Evidence                                                          | Result                                                                                      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Database recovery and migration checks                            | Passed locally on 2026-12-16. Four migration tests passed.                                  |
+| Automated tests, typecheck, formatting, lint and build            | Passed December 17. All 198 tests passed.                                                   |
+| Live Google operations and filtered submission                    | All three composed workflows passed December 17.                                            |
+| Canvas gestures, controls and reordering at different zoom levels | Browser and owner trackpad checks passed on December 17.                                    |
+| Login, access denial, editing and restart rehearsal               | Passed December 17.                                                                         |
+| Deferred items, critic findings and owner review                  | Critic approved the answer storage correction. Owner review and Friday walkthrough pending. |
