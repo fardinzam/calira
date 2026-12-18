@@ -1,3 +1,4 @@
+import Toast from "../../toast";
 import { requireOwner } from "@/auth";
 import { RunTime, stateLabel } from "../run-list";
 import Link from "next/link";
@@ -42,14 +43,11 @@ export default async function RunDetailPage({
   const gmail = run.steps.find((step) => step.name === "gmail");
 
   return (
-    <main className="min-h-svh bg-[#fffdf9] px-5 py-9 text-[#211b22]">
+    <main className="text-[#211b22]">
       <div className="mx-auto max-w-4xl [overflow-wrap:anywhere]">
         <nav className="flex gap-5 text-sm font-medium text-[#4c5420]">
           <Link href="/runs" className="hover:underline">
             ← Run history
-          </Link>
-          <Link href="/home" className="hover:underline">
-            Workspace
           </Link>
         </nav>
         <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
@@ -105,18 +103,16 @@ export default async function RunDetailPage({
           run.state === "queued" &&
           gmail?.manualRetry &&
           gmail?.state === "pending" && (
-            <p role="status" className="mt-4 text-sm text-green-800">
+            <Toast key={run.state}>
               Gmail step queued. Calira will retry it when the workflow is
               active.
-            </p>
+            </Toast>
           )}
         {retryResult === "queued" &&
           run.state === "running" &&
           gmail?.manualRetry &&
           gmail.state === "running" && (
-            <p role="status" className="mt-4 text-sm text-green-800">
-              Gmail step running.
-            </p>
+            <Toast key={run.state}>Gmail step running.</Toast>
           )}
         {run.state === "queued" &&
           !run.workflowEnabled &&
