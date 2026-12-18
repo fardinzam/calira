@@ -81,6 +81,83 @@ after(async () => {
   await admin.end();
 });
 
+test("disconnect requires a pause, prevents publishing and blocks only the chosen Google app", async () => {
+  const { mkdtemp, rm, readFile, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { setConnection, isDisconnected } =
+    await import("../src/lib/google/connections");
+  const { getGoogleAuth } = await import("../src/lib/google/auth");
+  const { saveWorkflow, setWorkflowEnabled } =
+    await import("../src/lib/workflows");
+  const { metadata, config } = await import("./workflow-fixtures");
+  const folder = await mkdtemp(join(tmpdir(), "calira-app-"));
+  const token = join(folder, "token");
+  const previous = process.env.GOOGLE_TOKEN_FILE;
+  process.env.GOOGLE_TOKEN_FILE = token;
+  try {
+    await writeFile(token, "untouched");
+
+    const saved = await saveWorkflow(
+      { name: "Booking", formId: metadata.formId, config, publish: true },
+      db,
+      metadata,
+    );
+    assert.equal(await setConnection(db, "Gmail", false), false);
+    assert.equal(await isDisconnected("Gmail"), false);
+    await setWorkflowEnabled(saved.id, false, new Date(), db);
+    // A paused workflow can still have a run using an earlier set of steps.
+    const snapshot = {
+      formId: metadata.formId,
+      config: {
+        version: 2,
+        steps: [
+          {
+            name: "sheets",
+            spreadsheetId: "example",
+            tab: "Leads",
+            values: ["{{name}}"],
+          },
+        ],
+      },
+    };
+    await db.query(
+      `INSERT INTO run (workflow_id, response_id, create_time, last_submitted_time,
+        answers_json, config_snapshot, state)
+       VALUES ($1, 'running-sheets', now(), now(), '{}', $2, 'running')`,
+      [saved.id, snapshot],
+    );
+    assert.equal(await setConnection(db, "Google Sheets", false), false);
+    assert.equal(await setConnection(db, "Gmail", false), true);
+    assert.equal(await isDisconnected("Google Calendar"), false);
+    await assert.rejects(getGoogleAuth("Gmail"), /Reconnect Gmail/);
+    await assert.rejects(
+      setWorkflowEnabled(saved.id, true, new Date(), db, metadata),
+      /Reconnect Gmail/,
+    );
+    await assert.rejects(
+      saveWorkflow(
+        { name: "Blocked", formId: metadata.formId, config, publish: true },
+        db,
+        metadata,
+      ),
+      /Reconnect Gmail/,
+    );
+    assert.equal(await setConnection(db, "Gmail", true), true);
+    await setWorkflowEnabled(saved.id, true, new Date(), db, metadata);
+    await db.query("DELETE FROM workflow WHERE id=$1", [saved.id]);
+    assert.equal(await readFile(token, "utf8"), "untouched");
+    await assert.rejects(
+      setConnection(db, "../other", true),
+      /Invalid connection/,
+    );
+  } finally {
+    if (previous === undefined) delete process.env.GOOGLE_TOKEN_FILE;
+    else process.env.GOOGLE_TOKEN_FILE = previous;
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
 async function fixtureRun(state = "queued", detectionOnly = false) {
   const workflow = await db.query<{ id: string }>(
     "INSERT INTO workflow (name, form_id) VALUES ('Run UI', $1) RETURNING id",
@@ -163,17 +240,25 @@ test("workspace distinguishes empty data from a database outage", async () => {
   const empty = await render();
   assert.match(empty, /Demo Owner/);
   assert.match(empty, /owner@example.com/);
-  assert.match(empty, /Sign out/);
+  assert.match(empty, /Profile menu/);
+  assert.match(empty, /Log out/);
+  assert.match(empty, /role="tab"[^>]*>.*Profile/);
+  assert.match(empty, /Confirmation duration|Manage Google profile/);
+  assert.doesNotMatch(empty, />General<|>Sign out</);
   assert.match(empty, /No workflows saved yet/);
   const legacy = renderToStaticMarkup(
     await Home({ searchParams: Promise.resolve({ view: "templates" }) }),
   );
-  assert.match(legacy, /Your workflows/);
+  assert.match(legacy, /Save as template/);
   assert.doesNotMatch(
     legacy,
-    /Templates|Stripe|Notion|Slack|No app connections yet/,
+    /Lead capture|template=appointments|template=priority/,
   );
-  assert.match(empty, /No runs yet/);
+  for (const route of ["favorites", "templates", "connections", "runs"])
+    assert.ok(empty.includes('href="/' + route + '"'));
+  assert.doesNotMatch(legacy, /Stripe|Notion|Slack|No app connections yet/);
+  assert.match(empty, /Search workflows/);
+  assert.equal(empty.match(/Show tip /g)?.length, 5);
   assert.match(empty, /href="\/workflows\/new"/);
   await db.query("ALTER TABLE run RENAME TO offline_run");
   try {
@@ -576,7 +661,7 @@ test("Sheets shows the range and warns when retrying Gmail would append a row", 
   assert.match(await detailHtml(complete), /Updated range:.*Leads!A1/);
 });
 
-test("dashboard shows real workflow states, latest runs, five activities and all review counts", async () => {
+test("dashboard shows real workflow states, compact rows and all review counts", async () => {
   const { default: Home } = await import("../src/app/home/page");
   const render = async () =>
     renderToStaticMarkup(await Home({ searchParams: Promise.resolve({}) }));
@@ -650,8 +735,6 @@ test("dashboard shows real workflow states, latest runs, five activities and all
     errorMessage: "Check the spreadsheet",
   });
   const html = await render();
-  assert.match(html, /Uncertain outcome/);
-  assert.match(html, /Filtered out/);
   assert.ok(html.includes("/workflows/" + draft.id));
   assert.match(html, /Active<\/dt><dd[^>]*>1<\/dd>/);
   assert.match(html, /Paused \/ draft<\/dt><dd[^>]*>2<\/dd>/);
@@ -661,18 +744,15 @@ test("dashboard shows real workflow states, latest runs, five activities and all
   assert.match(html, /Google Forms → Google Sheets → Gmail/);
   assert.match(html, /Forms polling failed/);
   assert.match(html, /Last checked/);
-  assert.match(html, /Refresh/);
+  assert.match(html, /Last modified/);
   assert.match(
     html,
     new RegExp(
       "Needs review</dt><dd[^>]*>" + (original.rows[0].total + 2) + "</dd>",
     ),
   );
-  assert.ok(html.includes("/runs/" + ids[5]));
-  const recent = html.split('id="activity"')[1];
-  assert.equal(recent.match(/href="\/runs\//g)?.length, 5);
-  assert.ok(!recent.includes(ids[0]));
-  assert.ok(recent.indexOf(ids[5]) < recent.indexOf(ids[1]));
+  assert.match(html, /href="\/runs"/);
+  assert.doesNotMatch(html, /Recent activity|>Refresh<|id="activity"/);
   assert.doesNotMatch(
     html,
     /PRIVATE_ANSWER|private-id|Payment follow-up|Live MVP/,

@@ -279,11 +279,7 @@ test("run page shows a detected queued response without answers", async () => {
     ]);
     assert.ok(html.includes(run.rows[0].id));
     assert.ok(html.includes(responseId));
-    assert.ok(
-      renderToStaticMarkup(await dashboard()).includes(
-        "/runs/" + run.rows[0].id,
-      ),
-    );
+    assert.match(renderToStaticMarkup(await dashboard()), /href="\/runs"/);
     assert.ok(html.includes("2026-10-09T10:01:00.000Z"));
     assert.match(html, /Detection history/);
     assert.doesNotMatch(
@@ -450,6 +446,8 @@ test("new canvas starts with a single Forms trigger", async () => {
     await NewWorkflow({ searchParams: Promise.resolve({}) }),
   );
   assert.match(html.split("<dialog")[0], /New response/);
+  assert.match(html, /editor-left" data-open="false" inert/);
+  assert.match(html, /editor-right" data-open="true"/);
   assert.match(html, /cursor-grab/);
   assert.match(html, /aria-label="Wheel action"/);
   assert.match(html, />Mouse<.*>Trackpad</);
@@ -568,7 +566,7 @@ test("dashboard shows an empty state in an isolated schema without touching exis
       { env, encoding: "utf8" },
     );
     assert.match(html, /No workflows saved yet/);
-    assert.match(html, /No runs yet/);
+    assert.match(html, /Search workflows/);
     assert.match(html, /href="\/workflows\/new"/);
   } finally {
     await db.query(`DROP SCHEMA "${schema}" CASCADE`);
@@ -923,4 +921,35 @@ test("Sheets draft reopens with ordered values and publishes before Gmail", asyn
   } finally {
     await db.query("DELETE FROM workflow WHERE id=$1", [id]);
   }
+});
+
+test("templates preserve step order without copying workflow data", async () => {
+  const { templatePath, templateSteps } =
+    await import("../src/lib/workflow-templates");
+  const template = templatePath([
+    "Google Forms",
+    "Filter",
+    "Gmail",
+    "Google Calendar",
+  ]);
+  assert.equal(template, "filter,gmail,calendar");
+  for (const invalid of [
+    "gmail,gmail",
+    "gmail,filter",
+    "constructor",
+    "gmail,recipient@example.com",
+    "leads",
+    ["gmail"],
+  ])
+    assert.equal(templateSteps(invalid), undefined);
+  const { default: New } = await newWorkflowPage;
+  const html = renderToStaticMarkup(
+    await New({ searchParams: Promise.resolve({ template }) }),
+  ).split("<dialog")[0];
+  assert.match(html, /Untitled workflow/);
+  assert.match(
+    html,
+    /New response[\s\S]*Filter[\s\S]*Send email[\s\S]*Create event/,
+  );
+  assert.doesNotMatch(html, /value="primary"|>Pause</);
 });
