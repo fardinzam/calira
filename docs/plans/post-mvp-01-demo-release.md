@@ -233,12 +233,18 @@ Checked all five live Google permissions across the four apps. The email shown i
 
 ### 09 · Verify Thursday night and rehearse Friday
 
-- [ ] Run `npm run format:check`, `npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build`. Recheck migration tests and verify the demo database is current.
+- [x] Run `npm run format:check`, `npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build`. Recheck migration tests and verify the demo database is current.
 - [ ] Before rehearsal, start PostgreSQL, the built app with `npm run start` and one `npm run worker` process against the same demo database. Verify Google login, the worker grant and a recent successful poll.
 - [ ] At presentation resolution, fit the workflow, zoom in to explain a mapping, pan to the next action and reset the view before publishing. Verify the published order matches the canvas.
 - [ ] Use distinct Forms or pause unrelated workflows. Build lead capture live, show a saved appointment workflow and edit the priority filter. Submit fresh responses after publishing. Inspect run details and verify the actual inbox, sheet and calendar. Keep the terminal out of the presentation.
 - [ ] Restart the worker and confirm no duplicate effects. Use mocked failures for recovery tests. Keep a previously verified run available if the network fails during the presentation.
 - [ ] Record the actual commands, dates, results and omissions below. Update [product](../product.md), [architecture](../architecture.md) and [decisions](../decisions.md) to reflect shipped behavior. Obtain a separate read-only critic review, resolve findings and stop for owner review.
+
+#### 09A · Thursday release checks
+
+On December 17, 2026, `npm run format:check`, `npm run lint`, `npx tsc --noEmit` and `npm run build` passed on revision `bee1db7`. On a disposable local database, `npm run db:migrate` applied 001 through 006 and `npm test` passed all 198 tests, including four migration tests. The disposable database was removed. Point both `DATABASE_URL` and `TEST_DATABASE_URL` at a disposable database when repeating the suite.
+
+A read-only check of `schema_migration` on the demo database confirmed 001 through 006. The baseline was seven workflows, none active, and seven runs. The application queries returned all seven workflows and seven run summaries. Three queued records were historical detections without action snapshots. Leave the existing workflows paused.
 
 **How to explain it during the demo**
 
