@@ -266,6 +266,10 @@ Built Forms → Sheets → Gmail in the editor on December 17. The first submiss
 
 The new run showed one attempt per action. Read back the submitted name, request type and notes in order at `Leads!A2:C2` in the private rehearsal sheet and verified the personalized message in the configured inbox. Paused the workflow. Use this successful run as the fallback.
 
+#### 09E · Appointment booking
+
+Saved and reopened Forms → Filter → Calendar → Gmail. Fit and zoomed with the Calendar mapping panel open at 1440×698, checked Date and Time of day, then reset and published. A new Consultation response created one guest-free event on the primary calendar for December 21 from 10 to 11 AM Pacific. The acknowledgment arrived in the inbox. The second response had a different request type. The run detail showed both actions skipped with zero attempts. Paused the workflow.
+
 **How to explain it during the demo**
 
 > When I publish, Calira saves the steps in the order I chose. A background worker checks Google Forms about once a minute, even if I close the browser. Each submission gets a run with a copy of those steps. The worker records each result, so I can see where it stopped and which actions already succeeded.
