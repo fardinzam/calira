@@ -165,6 +165,14 @@ test("workspace distinguishes empty data from a database outage", async () => {
   assert.match(empty, /owner@example.com/);
   assert.match(empty, /Sign out/);
   assert.match(empty, /No workflows saved yet/);
+  const legacy = renderToStaticMarkup(
+    await Home({ searchParams: Promise.resolve({ view: "templates" }) }),
+  );
+  assert.match(legacy, /Your workflows/);
+  assert.doesNotMatch(
+    legacy,
+    /Templates|Stripe|Notion|Slack|No app connections yet/,
+  );
   assert.match(empty, /No runs yet/);
   assert.match(empty, /href="\/workflows\/new"/);
   await db.query("ALTER TABLE run RENAME TO offline_run");

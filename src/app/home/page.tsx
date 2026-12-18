@@ -15,38 +15,16 @@ import {
   PlugsConnected,
   Plus,
   SquaresFour,
-  Cards,
   WarningCircle,
 } from "@phosphor-icons/react/dist/ssr";
 
 export const metadata: Metadata = { title: "Workspace — Calira" };
 
-const templates = [
-  {
-    name: "Payment follow-up",
-    purpose: "Record a payment and send a customer update",
-    apps: ["Stripe", "Google Sheets", "Gmail"],
-  },
-  {
-    name: "New request handoff",
-    purpose: "Turn a response into a task and team message",
-    apps: ["Google Forms", "Notion", "Slack"],
-  },
-  {
-    name: "Calendar planning",
-    purpose: "Create an event from a new planning row",
-    apps: ["Google Sheets", "Google Calendar"],
-  },
-];
-
 const appStyle: Record<string, [string, string]> = {
   Filter: ["◇", "bg-[#e9edda] text-[#4c5420]"],
-  Stripe: ["S", "bg-[#635bff] text-white"],
   "Google Sheets": ["S", "bg-[#188038] text-white"],
   Gmail: ["M", "bg-[#fbe9e7] text-[#a63328]"],
   "Google Forms": ["F", "bg-[#7248b9] text-white"],
-  Notion: ["N", "bg-[#211b22] text-white"],
-  Slack: ["#", "bg-[#4a154b] text-white"],
   "Google Calendar": ["31", "bg-[#e7efff] text-[#2760b5]"],
 };
 
@@ -91,37 +69,6 @@ function ConnectionsView() {
   );
 }
 
-function TemplatesView() {
-  return (
-    <section className="mx-auto max-w-[1260px] px-5 py-10 sm:px-8 lg:px-10">
-      <h1 className="text-[clamp(1.8rem,3vw,2.4rem)] font-medium tracking-[-0.045em]">
-        Templates
-      </h1>
-      <p className="mt-2 max-w-xl text-sm leading-6 text-[#625b65]">
-        Starting points for routine work across your apps.
-      </p>
-      <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {templates.map((workflow) => (
-          <article
-            key={workflow.name}
-            className="rounded-lg border border-[#e8e2da] bg-white p-5"
-          >
-            <div className="flex items-center gap-1.5">
-              {workflow.apps.map((app) => (
-                <AppMark key={app} name={app} />
-              ))}
-            </div>
-            <h2 className="mt-5 text-lg font-medium">{workflow.name}</h2>
-            <p className="mt-2 text-sm leading-6 text-[#625b65]">
-              {workflow.purpose}.
-            </p>
-          </article>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 const appNames = {
   gmail: "Gmail",
   calendar: "Google Calendar",
@@ -154,9 +101,10 @@ export default async function Home({
   searchParams: Promise<{ view?: string }>;
 }) {
   const user = await requireOwner();
-  const { view } = await searchParams;
+  const view =
+    (await searchParams).view === "connections" ? "connections" : undefined;
   const dashboard =
-    view === "connections" || view === "templates"
+    view === "connections"
       ? null
       : await Promise.all([listWorkflows(), listRunSummaries()]).catch(
           () => null,
@@ -214,14 +162,6 @@ export default async function Home({
             >
               <PlugsConnected size={19} aria-hidden="true" />
               Manage connections
-            </Link>
-            <Link
-              href="/home?view=templates"
-              aria-current={view === "templates" ? "page" : undefined}
-              className={`flex shrink-0 items-center gap-3 rounded-md px-3 py-2.5 text-sm ${view === "templates" ? "bg-[#e2e7ce] font-medium text-[#3c4320]" : "text-[#625b65] hover:bg-[#e8e2da] hover:text-[#211b22]"} ${focus}`}
-            >
-              <Cards size={19} aria-hidden="true" />
-              Templates
             </Link>
           </nav>
           <div className="mt-auto flex flex-wrap items-center justify-between gap-4 border-t border-[#e0d9cf] px-5 py-4 lg:block lg:px-6 lg:py-6">
@@ -289,8 +229,6 @@ export default async function Home({
 
           {view === "connections" ? (
             <ConnectionsView />
-          ) : view === "templates" ? (
-            <TemplatesView />
           ) : !dashboard ? (
             <p role="alert" className="m-8 text-sm text-[#9e481f]">
               The workspace is unavailable. Refresh to try again.
