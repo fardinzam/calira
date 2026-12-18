@@ -260,6 +260,12 @@ A read-only check of `schema_migration` on the demo database confirmed 001 throu
 
 The owner confirmed that starting a workflow while signed out opened the editor after Google login. Physical trackpad panning, pinch zoom, Fit and Reset worked. The earlier access tests passed again, including denied non-owner requests. In the production editor, loaded six questions, saved the lead draft, reopened it from the dashboard and added Gmail. Moved Gmail above Sheets and back, used Fit, zoom and Reset, then published. The database showed Sheets before Gmail. In a separate unsaved layout check, all five cards fit at 67% with the settings panel open. Edited a field, zoomed in, reset and reloaded without saving those layout test steps. The original three steps remained.
 
+#### 09D · Lead capture
+
+Built Forms → Sheets → Gmail in the editor on December 17. The first submission failed input validation before any action ran. The old worker had started at 12:19 PM, before Sheets support. The current mapper accepted the saved snapshot. Verified that no row or message existed, then restarted the worker and submitted a fresh response. Retained the original failed run for diagnosis.
+
+The new run showed one attempt per action. Read back the submitted name, request type and notes in order at `Leads!A2:C2` in the private rehearsal sheet and verified the personalized message in the configured inbox. Paused the workflow. Use this successful run as the fallback.
+
 **How to explain it during the demo**
 
 > When I publish, Calira saves the steps in the order I chose. A background worker checks Google Forms about once a minute, even if I close the browser. Each submission gets a run with a copy of those steps. The worker records each result, so I can see where it stopped and which actions already succeeded.
