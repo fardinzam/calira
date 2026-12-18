@@ -1,14 +1,17 @@
-"use client";
-
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { GoogleLogo } from "@phosphor-icons/react/dist/ssr";
 
 const steps = ["Connect your apps", "Build your workflow", "Follow every run"];
 
-export default function AuthScreen({ mode }: { mode: "login" | "signup" }) {
-  const router = useRouter();
-  const isSignup = mode === "signup";
-
+export default function AuthScreen({
+  login,
+  message,
+  configured,
+}: {
+  login: () => Promise<void>;
+  message?: string;
+  configured: boolean;
+}) {
   return (
     <main className="min-h-svh bg-[#fffdf9] text-[#211b22]">
       <div className="grid min-h-svh w-full lg:grid-cols-[1.08fr_0.92fr]">
@@ -57,83 +60,29 @@ export default function AuthScreen({ mode }: { mode: "login" | "signup" }) {
         <section className="flex items-center justify-center px-6 py-12 sm:px-12 sm:py-16 lg:px-16">
           <div className="w-full max-w-[440px]">
             <h2 className="text-[clamp(2.1rem,3vw,3rem)] leading-tight font-medium tracking-[-0.06em]">
-              {isSignup ? "Create your account" : "Welcome back"}
+              Welcome back
             </h2>
             <p className="mt-3 text-sm leading-6 text-[#625b65]">
-              {isSignup
-                ? "Start building workflows around the apps you use."
-                : "Continue to your Calira workspace."}
+              Continue to your Calira workspace.
             </p>
-
-            <form
-              className="mt-9 space-y-5"
-              onSubmit={(event) => {
-                event.preventDefault();
-                router.push("/home");
-              }}
-            >
-              {isSignup && (
-                <div>
-                  <label htmlFor="name" className="block text-sm font-medium">
-                    Full name
-                  </label>
-                  <input
-                    id="name"
-                    type="text"
-                    autoComplete="name"
-                    required
-                    placeholder="Your name"
-                    className="mt-2 w-full rounded-md border border-[#e8e2da] bg-[#fffdf9] px-4 py-3 text-base outline-none placeholder:text-[#817781] focus:border-[#626A2A] focus:ring-2 focus:ring-[#626A2A]/25"
-                  />
-                </div>
-              )}
-              <div>
-                <label htmlFor="email" className="block text-sm font-medium">
-                  Email
-                </label>
-                <input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  placeholder="you@example.com"
-                  className="mt-2 w-full rounded-md border border-[#e8e2da] bg-[#fffdf9] px-4 py-3 text-base outline-none placeholder:text-[#817781] focus:border-[#626A2A] focus:ring-2 focus:ring-[#626A2A]/25"
-                />
-              </div>
-              <div>
-                <label htmlFor="password" className="block text-sm font-medium">
-                  Password
-                </label>
-                <input
-                  id="password"
-                  type="password"
-                  autoComplete={isSignup ? "new-password" : "current-password"}
-                  required
-                  placeholder="Enter your password"
-                  className="mt-2 w-full rounded-md border border-[#e8e2da] bg-[#fffdf9] px-4 py-3 text-base outline-none placeholder:text-[#817781] focus:border-[#626A2A] focus:ring-2 focus:ring-[#626A2A]/25"
-                />
-              </div>
+            {message && (
+              <p
+                role="alert"
+                className="mt-6 rounded-md bg-[#fbf3ed] p-3 text-sm text-[#79401f]"
+              >
+                {message}
+              </p>
+            )}
+            <form action={login} className="mt-8">
               <button
                 type="submit"
-                className="w-full rounded-md bg-[#626A2A] px-5 py-3.5 text-sm font-semibold text-white hover:bg-[#4C5420] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#626A2A]"
+                disabled={!configured}
+                className="flex w-full items-center justify-center gap-3 rounded-md border border-[#d9d2c8] bg-white px-4 py-3 text-sm font-medium hover:bg-[#f3f0ea] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#626A2A] disabled:opacity-50"
               >
-                {isSignup ? "Sign up" : "Log in"}
+                <GoogleLogo size={20} weight="bold" aria-hidden="true" />
+                Continue with Google
               </button>
             </form>
-
-            <p className="mt-5 text-center text-sm text-[#625b65]">
-              {isSignup ? "Already have an account?" : "New to Calira?"}{" "}
-              <Link
-                href={isSignup ? "/login" : "/signup"}
-                className="font-medium text-[#626A2A] underline underline-offset-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#626A2A]"
-              >
-                {isSignup ? "Log in" : "Sign up"}
-              </Link>
-            </p>
-            <p className="mt-10 border-t border-[#e8e2da] pt-5 text-center text-xs leading-5 text-[#817781]">
-              Preview access: this form doesn&apos;t create or verify an account
-              yet.
-            </p>
           </div>
         </section>
       </div>

@@ -1,10 +1,5 @@
-import type { Metadata } from "next";
-import AuthScreen from "../auth-screen";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Sign up — Calira",
-};
-
-export default function SignupPage() {
-  return <AuthScreen mode="signup" />;
+export default async function SignupPage() {
+  redirect("/login");
 }
