@@ -34,7 +34,10 @@ before(async () => {
 after(() => db.end());
 
 const actions = import("../src/app/workflows/actions");
-const overviewPage = import("../src/app/mvp/page");
+async function dashboard() {
+  const { default: Home } = await import("../src/app/home/page");
+  return Home({ searchParams: Promise.resolve({}) });
+}
 const newWorkflowPage = import("../src/app/workflows/new/page");
 const editWorkflowPage = import("../src/app/workflows/[id]/page");
 const runsPage = import("../src/app/runs/page");
@@ -195,9 +198,8 @@ test("setup rejects blank values and shows a safe save error", async () => {
   );
 });
 
-test("setup saves an incomplete workflow and overview rejects enablement", async () => {
+test("setup saves an incomplete workflow and dashboard rejects enablement", async () => {
   const { createWorkflow, toggleWorkflow } = await actions;
-  const { default: Home } = await overviewPage;
   const marker = `ui-${crypto.randomUUID()}`;
   const form = new FormData();
   form.set("name", "  Consultations  ");
@@ -213,9 +215,9 @@ test("setup saves an incomplete workflow and overview rejects enablement", async
   assert.equal(workflow.enabled, false);
 
   try {
-    let html = renderToStaticMarkup(await Home());
-    assert.ok(html.includes(marker));
-    assert.match(html, /Disabled/);
+    let html = renderToStaticMarkup(await dashboard());
+    assert.ok(html.includes("/workflows/" + workflow.id));
+    assert.match(html, /Draft/);
 
     const toggle = new FormData();
     toggle.set("id", workflow.id);
@@ -229,8 +231,8 @@ test("setup saves an incomplete workflow and overview rejects enablement", async
       ).rows[0].enabled,
       false,
     );
-    html = renderToStaticMarkup(await Home());
-    assert.match(html, /Disabled/);
+    html = renderToStaticMarkup(await dashboard());
+    assert.match(html, /Draft/);
 
     toggle.set("enabled", "false");
     await assert.rejects(toggleWorkflow(toggle), /NEXT_REDIRECT/);
@@ -257,7 +259,6 @@ test("run list always shows an empty state for no runs", async () => {
 
 test("run page shows a detected queued response without answers", async () => {
   const { default: RunsPage } = await runsPage;
-  const { default: Home } = await overviewPage;
   const marker = `ui-${crypto.randomUUID()}`;
   const workflow = await saveWorkflow({ name: "UI runs", formId: marker }, db);
   try {
@@ -278,7 +279,11 @@ test("run page shows a detected queued response without answers", async () => {
     ]);
     assert.ok(html.includes(run.rows[0].id));
     assert.ok(html.includes(responseId));
-    assert.ok(renderToStaticMarkup(await Home()).includes(responseId));
+    assert.ok(
+      renderToStaticMarkup(await dashboard()).includes(
+        "/runs/" + run.rows[0].id,
+      ),
+    );
     assert.ok(html.includes("2026-10-09T10:01:00.000Z"));
     assert.match(html, /Detection history/);
     assert.doesNotMatch(
@@ -516,7 +521,7 @@ test("home presents workflow composition without the workspace panel", async () 
   assert.match(html, /id="examples"/);
   assert.doesNotMatch(html, /id="workspace"|Open current workspace/);
   assert.match(html, /Log in/);
-  assert.match(html, /Sign up/);
+  assert.match(html, /Get started/);
   assert.match(html, /View demo/);
   assert.match(html, /integration-marquee/);
   assert.match(html, /drag-and-drop/i);
@@ -532,7 +537,7 @@ test("home presents workflow composition without the workspace panel", async () 
   assert.doesNotMatch(html, /action-ready|appointment confirmed/i);
 });
 
-test("overview shows an empty state in an isolated schema without touching existing workflows", async () => {
+test("dashboard shows an empty state in an isolated schema without touching existing workflows", async () => {
   const schema = `ui_empty_${crypto.randomUUID().replaceAll("-", "")}`;
   await db.query(`CREATE SCHEMA "${schema}"`);
   const isolatedUrl = new URL(connectionString);
@@ -554,36 +559,34 @@ test("overview shows an empty state in an isolated schema without touching exist
         "tsx",
         "--input-type=module",
         "-e",
-        'import { renderToStaticMarkup } from "react-dom/server"; import * as session from "./tests/owner-session.ts"; await session.default.setSession(); const page=await import("./src/app/mvp/page.tsx"); const Home = page.default.default; process.stdout.write(renderToStaticMarkup(await Home()));',
+        'import { renderToStaticMarkup } from "react-dom/server"; import * as session from "./tests/owner-session.ts"; await session.default.setSession(); const page=await import("./src/app/home/page.tsx"); const Home = page.default.default; process.stdout.write(renderToStaticMarkup(await Home({searchParams:Promise.resolve({})})));',
       ],
       { env, encoding: "utf8" },
     );
     assert.match(html, /No workflows saved yet/);
-    assert.match(html, /No responses detected yet/);
+    assert.match(html, /No runs yet/);
     assert.match(html, /href="\/workflows\/new"/);
   } finally {
     await db.query(`DROP SCHEMA "${schema}" CASCADE`);
   }
 });
 
-test("overview shows incomplete legacy workflow and rejects enable without Google access", async () => {
-  const { default: Home } = await overviewPage;
+test("dashboard shows incomplete legacy workflow and rejects enable without Google access", async () => {
   const { toggleWorkflow } = await actions;
   const saved = await saveWorkflow(
     { name: "Legacy draft", formId: `ui-${crypto.randomUUID()}` },
     db,
   );
   try {
-    const before = renderToStaticMarkup(await Home());
+    const before = renderToStaticMarkup(await dashboard());
     assert.match(before, new RegExp(`href="/workflows/${saved.id}"`));
-    assert.match(before, /Configuration: Incomplete/);
-    assert.match(before, /Polling: Disabled/);
+    assert.match(before, /Draft/);
     await assert.rejects(
       toggleWorkflow(toggleData(saved.id, true)),
       (error: unknown) =>
         error instanceof Error &&
         "digest" in error &&
-        String(error.digest).includes("/mvp?error=incomplete"),
+        String(error.digest).includes("/home?error=incomplete"),
     );
     assert.equal(
       (await db.query("SELECT enabled FROM workflow WHERE id = $1", [saved.id]))
@@ -595,8 +598,7 @@ test("overview shows incomplete legacy workflow and rejects enable without Googl
   }
 });
 
-test("overview and edit page show a complete workflow enabled and disabled after reload", async () => {
-  const { default: Home } = await overviewPage;
+test("dashboard and edit page show a complete workflow enabled and disabled after reload", async () => {
   const { default: EditWorkflow } = await editWorkflowPage;
   const { toggleWorkflow } = await actions;
   const formId = `ui-${crypto.randomUUID()}`;
@@ -624,9 +626,8 @@ test("overview and edit page show a complete workflow enabled and disabled after
           ).rows[0].enabled,
           true,
         );
-        const enabledHome = renderToStaticMarkup(await Home());
-        assert.match(enabledHome, /Configuration: Complete/);
-        assert.match(enabledHome, /Polling: Enabled/);
+        const enabledHome = renderToStaticMarkup(await dashboard());
+        assert.match(enabledHome, /Active/);
         assert.match(enabledHome, new RegExp(`href="/workflows/${saved.id}"`));
         const edit = renderToStaticMarkup(
           await EditWorkflow({ params: Promise.resolve({ id: saved.id }) }),
@@ -650,7 +651,7 @@ test("overview and edit page show a complete workflow enabled and disabled after
         .rows[0].enabled,
       false,
     );
-    assert.match(renderToStaticMarkup(await Home()), /Polling: Disabled/);
+    assert.match(renderToStaticMarkup(await dashboard()), /Paused/);
   } finally {
     await db.query("DELETE FROM workflow WHERE id = $1", [saved.id]);
   }
@@ -671,7 +672,7 @@ test("enable rejects a Form whose current choices no longer match the saved conf
         (error: unknown) =>
           error instanceof Error &&
           "digest" in error &&
-          String(error.digest).includes("/mvp?error=configuration"),
+          String(error.digest).includes("/home?error=configuration"),
       );
     });
     assert.equal(

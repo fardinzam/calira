@@ -30,8 +30,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
 });
 
-export async function requireOwner() {
+export async function requireOwner(destination?: "build") {
   const session = await auth();
-  if (!session?.user) redirect("/login");
+  if (!session?.user)
+    redirect(destination === "build" ? "/login?next=build" : "/login");
   return session.user;
 }

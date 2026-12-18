@@ -117,7 +117,7 @@ export async function createWorkflow(formData: FormData): Promise<void> {
     }
     redirect("/workflows/new?error=save");
   }
-  redirect("/mvp");
+  redirect("/home");
 }
 
 export async function toggleWorkflow(formData: FormData): Promise<void> {
@@ -129,7 +129,7 @@ export async function toggleWorkflow(formData: FormData): Promise<void> {
     !id ||
     (enabled !== "true" && enabled !== "false")
   ) {
-    redirect("/mvp?error=update");
+    redirect("/home?error=update");
   }
   let errorCode = "";
   try {
@@ -159,8 +159,8 @@ export async function toggleWorkflow(formData: FormData): Promise<void> {
             ? "configuration"
             : "update";
   }
-  if (errorCode) redirect(`/mvp?error=${errorCode}`);
-  redirect("/mvp");
+  if (errorCode) redirect(`/home?error=${errorCode}`);
+  redirect("/home");
 }
 
 export async function deleteCanvas(id: string, confirmed: boolean) {

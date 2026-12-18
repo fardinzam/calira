@@ -3,6 +3,8 @@ import WorkflowBuilder from "../workflow-builder";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "New workflow — Calira" };
+
 const errors: Record<string, string> = {
   name: "Workflow name is required.",
   formId: "Form ID is required.",
@@ -14,7 +16,7 @@ export default async function NewWorkflow({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  await requireOwner();
+  await requireOwner("build");
   const { error } = await searchParams;
   return <WorkflowBuilder initialError={error ? errors[error] : undefined} />;
 }

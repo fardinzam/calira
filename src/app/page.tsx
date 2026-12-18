@@ -134,10 +134,10 @@ function Marketing() {
               Log in
             </Link>
             <Link
-              href="/signup"
+              href="/workflows/new"
               className="rounded-md bg-[#626A2A] px-4 py-2 text-white hover:bg-[#4C5420]"
             >
-              Sign up
+              Get started
             </Link>
           </div>
           <details className="relative sm:hidden">
@@ -179,10 +179,10 @@ function Marketing() {
                 Log in
               </Link>
               <Link
-                href="/signup"
+                href="/workflows/new"
                 className="block w-full rounded-lg bg-[#626A2A] p-2.5 text-center text-white hover:bg-[#4C5420]"
               >
-                Sign up
+                Get started
               </Link>
             </nav>
           </details>

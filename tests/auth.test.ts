@@ -15,7 +15,6 @@ function redirectsTo(path: string) {
 
 test("private pages and actions reject signed-out and non-owner sessions before side effects", async (t) => {
   const { default: Home } = await import("../src/app/home/page");
-  const { default: Overview } = await import("../src/app/mvp/page");
   const { default: New } = await import("../src/app/workflows/new/page");
   const { default: Edit } = await import("../src/app/workflows/[id]/page");
   const { default: Runs } = await import("../src/app/runs/page");
@@ -47,10 +46,13 @@ test("private pages and actions reject signed-out and non-owner sessions before 
     await setSession(sub);
     if (sub === ownerId) delete process.env.AUTH_OWNER_SUB;
     try {
+      await assert.rejects(
+        New({ searchParams }),
+        redirectsTo("/login?next=build"),
+      );
       for (const call of [
         () => Home({ searchParams }),
-        () => Overview(),
-        () => New({ searchParams }),
+
         () => Edit({ params }),
         () => Runs(),
         () => Detail({ params }),

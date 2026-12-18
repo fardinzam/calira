@@ -2,6 +2,7 @@ import { requireOwner } from "@/auth";
 import { notFound } from "next/navigation";
 import { getWorkflow } from "@/lib/workflows";
 import WorkflowBuilder from "../workflow-builder";
+export const metadata = { title: "Workflow editor — Calira" };
 export const dynamic = "force-dynamic";
 export default async function EditWorkflow({
   params,

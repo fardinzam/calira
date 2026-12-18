@@ -5,24 +5,24 @@ import AuthScreen from "../auth-screen";
 
 export const metadata: Metadata = { title: "Log in — Calira" };
 
-async function login() {
-  "use server";
-  await signIn("google", { redirectTo: "/home" });
-}
-
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string }>;
 }) {
-  const { error } = await searchParams;
+  const { error, next } = await searchParams;
+  const destination = next === "build" ? "/workflows/new" : "/home";
+  async function login() {
+    "use server";
+    await signIn("google", { redirectTo: destination });
+  }
   const configured = Boolean(
     process.env.AUTH_OWNER_SUB?.trim() &&
     process.env.AUTH_GOOGLE_ID &&
     process.env.AUTH_GOOGLE_SECRET &&
     process.env.AUTH_SECRET,
   );
-  if (configured && (await auth())?.user) redirect("/home");
+  if (configured && (await auth())?.user) redirect(destination);
   const message = !configured
     ? "Google login is not configured yet."
     : error === "AccessDenied"
