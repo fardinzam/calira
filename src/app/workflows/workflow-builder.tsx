@@ -17,7 +17,6 @@ import {
   DotsSixVertical,
   ClockCounterClockwise,
   GearSix,
-  NotePencil,
   Pulse,
   MagnifyingGlass,
   Plus,
@@ -266,7 +265,7 @@ function AppMark({ app }: { app: string }) {
 
 type EditorState = { name: string; steps: Step[] };
 type HistoryEntry = { state: EditorState; label: string };
-type RailPanel = "search" | "notes" | "history" | "status" | "settings";
+type RailPanel = "search" | "history" | "status" | "settings";
 
 export default function WorkflowBuilder({
   workflow,
@@ -289,10 +288,6 @@ export default function WorkflowBuilder({
   const [insertIndex, setInsertIndex] = useState(1);
   const [modalSearch, setModalSearch] = useState("");
   const [stepSearch, setStepSearch] = useState("");
-  const [notes, setNotes] = useState("");
-  const [stepNotes, setStepNotes] = useState<Record<string, string>>({});
-  const [notedStepIds, setNotedStepIds] = useState<string[]>([]);
-  const [openNoteId, setOpenNoteId] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(workflow?.enabled ?? false);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(editor);
@@ -685,7 +680,6 @@ export default function WorkflowBuilder({
 
   const railItems = [
     { key: "search", label: "Search", icon: MagnifyingGlass },
-    { key: "notes", label: "Notes", icon: NotePencil },
     { key: "history", label: "History", icon: ClockCounterClockwise },
     { key: "status", label: "Status", icon: Pulse },
     { key: "settings", label: "Settings", icon: GearSix },
@@ -908,111 +902,6 @@ export default function WorkflowBuilder({
                     {searchedSteps.length === 0 && (
                       <p className="text-sm text-[#625b65]">No steps match.</p>
                     )}
-                  </div>
-                </>
-              )}
-              {railPanel === "notes" && (
-                <>
-                  <p className="text-sm leading-6 text-[#625b65]">
-                    Notes are temporary and clear when you leave this page.
-                  </p>
-                  <label
-                    htmlFor="workflow-notes"
-                    className="mt-5 block text-sm font-medium"
-                  >
-                    Workflow notes
-                  </label>
-                  <textarea
-                    id="workflow-notes"
-                    value={notes}
-                    onChange={(event) => setNotes(event.target.value)}
-                    rows={10}
-                    placeholder="Add a reminder for yourself…"
-                    className={`mt-2 w-full resize-y rounded-md border border-[#d9d2c8] p-3 text-sm ${focus}`}
-                  />
-                  <div className="mt-7 border-t border-[#e8e2da] pt-6">
-                    <h3 className="text-sm font-medium">Step notes</h3>
-                    <p className="mt-1 text-xs leading-5 text-[#817781]">
-                      Choose a step to attach a note.
-                    </p>
-                    <label htmlFor="note-step" className="sr-only">
-                      Choose a step for a note
-                    </label>
-                    <select
-                      id="note-step"
-                      value=""
-                      onChange={(event) => {
-                        const id = event.target.value;
-                        if (!id) return;
-                        setNotedStepIds((current) =>
-                          current.includes(id) ? current : [...current, id],
-                        );
-                        setOpenNoteId(id);
-                      }}
-                      className={`mt-4 w-full rounded-md border border-[#d9d2c8] bg-white px-3 py-2.5 text-sm ${focus}`}
-                    >
-                      <option value="">Select a step</option>
-                      {steps.map((step, index) => (
-                        <option key={step.id} value={step.id}>
-                          {index === 0 ? "Trigger" : `Step ${index}`} ·{" "}
-                          {operationFor(step).app}: {operationFor(step).name}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="mt-4 space-y-2">
-                      {notedStepIds.map((id) => {
-                        const index = steps.findIndex((step) => step.id === id);
-                        if (index < 0) return null;
-                        const operation = operationFor(steps[index]);
-                        const expanded = openNoteId === id;
-                        return (
-                          <section
-                            key={id}
-                            className="rounded-md border border-[#e8e2da] bg-white"
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOpenNoteId(expanded ? null : id)
-                              }
-                              aria-expanded={expanded}
-                              className={`flex w-full items-center justify-between gap-2 px-3 py-3 text-left text-sm font-medium ${focus}`}
-                            >
-                              <span>
-                                {index === 0 ? "Trigger" : `Step ${index}`} ·{" "}
-                                {operation.name}
-                              </span>
-                              <span aria-hidden="true">
-                                {expanded ? "−" : "+"}
-                              </span>
-                            </button>
-                            {expanded && (
-                              <div className="border-t border-[#e8e2da] p-3">
-                                <label
-                                  htmlFor={`note-${id}`}
-                                  className="sr-only"
-                                >
-                                  Note for {operation.name}
-                                </label>
-                                <textarea
-                                  id={`note-${id}`}
-                                  value={stepNotes[id] ?? ""}
-                                  onChange={(event) =>
-                                    setStepNotes((current) => ({
-                                      ...current,
-                                      [id]: event.target.value,
-                                    }))
-                                  }
-                                  rows={5}
-                                  placeholder="Add a note for this step…"
-                                  className={`w-full resize-y rounded-md border border-[#d9d2c8] p-2.5 text-sm ${focus}`}
-                                />
-                              </div>
-                            )}
-                          </section>
-                        );
-                      })}
-                    </div>
                   </div>
                 </>
               )}
@@ -1355,7 +1244,10 @@ export default function WorkflowBuilder({
                       </p>
                       <ul className="mt-2 divide-y divide-[#e8e2da]">
                         {questions.map((q) => (
-                          <li key={q.id} className="py-2 break-words">
+                          <li
+                            key={q.id}
+                            className="py-2 [overflow-wrap:anywhere]"
+                          >
                             {q.title}
                           </li>
                         ))}
@@ -1412,7 +1304,10 @@ export default function WorkflowBuilder({
                             )}
                           </label>
                           {select ? (
-                            <select {...props}>
+                            <select
+                              {...props}
+                              title={options.find((q) => q.id === value)?.title}
+                            >
                               <option value="">{placeholder}</option>
                               {value &&
                                 !options.some((q) => q.id === value) && (
