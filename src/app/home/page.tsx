@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { googleConnectionStatus } from "@/lib/google/auth";
 import Image from "next/image";
 import { requireOwner, signOut } from "@/auth";
 import type { Metadata } from "next";
@@ -44,26 +46,62 @@ function AppMark({ name }: { name: string }) {
   );
 }
 
-function ConnectionsView() {
+async function ConnectionsView() {
+  const { email, status, apps } = await googleConnectionStatus();
   return (
     <section className="mx-auto max-w-[1260px] px-5 py-10 sm:px-8 lg:px-10">
       <h1 className="text-[clamp(1.8rem,3vw,2.4rem)] font-medium tracking-[-0.045em]">
         Manage connections
       </h1>
-      <p className="mt-2 max-w-xl text-sm leading-6 text-[#625b65]">
-        Manage the app accounts your workflows use.
+      <p className="mt-2 text-sm leading-6 text-[#625b65]">
+        Google permissions for your workflows are separate from your Calira
+        sign-in.
       </p>
-      <div className="mt-8 rounded-lg border border-[#e8e2da] bg-white px-6 py-12 text-center">
-        <PlugsConnected
-          size={32}
-          className="mx-auto text-[#626A2A]"
-          aria-hidden="true"
-        />
-        <h2 className="mt-4 text-lg font-medium">No app connections yet</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#625b65]">
-          Connected accounts will appear here when account authorization is
-          available.
-        </p>
+      <div className="mt-8 max-w-2xl divide-y divide-[#e8e2da] rounded-lg border border-[#e8e2da] bg-white">
+        <div className="p-5">
+          <h2 className="font-medium">Configured Gmail sender</h2>
+          <p className="mt-1 text-sm break-all text-[#625b65]">
+            {email ?? "No sender configured"}
+          </p>
+          {status === "reconnect" && (
+            <p role="alert" className="mt-4 text-sm leading-6 text-[#9e481f]">
+              Reconnect Google. Run{" "}
+              <code className="break-all">
+                node --env-file=.env.local --import tsx
+                scripts/google-authorize.ts
+              </code>{" "}
+              in the project folder, approve all permissions with that Google
+              account, then refresh.
+            </p>
+          )}
+          {status === "unavailable" && (
+            <p role="alert" className="mt-4 text-sm leading-6 text-[#9e481f]">
+              Google permissions are unavailable. Refresh to try again. If this
+              continues, check your internet connection and Google settings.
+            </p>
+          )}
+        </div>
+        {apps.map(({ name, authorized }) => (
+          <div
+            key={name}
+            className="flex flex-wrap items-center gap-3 px-5 py-4 text-sm"
+          >
+            <AppMark name={name} />
+            {name}
+            <span
+              className={
+                "ml-auto text-xs font-medium " +
+                (authorized ? "text-[#4c5420]" : "text-[#9e481f]")
+              }
+            >
+              {status === "unavailable"
+                ? "Unknown"
+                : authorized
+                  ? "Authorized"
+                  : "Reconnect"}
+            </span>
+          </div>
+        ))}
       </div>
     </section>
   );
@@ -156,6 +194,7 @@ export default async function Home({
               Activity
             </Link>
             <Link
+              prefetch={false}
               href="/home?view=connections"
               aria-current={view === "connections" ? "page" : undefined}
               className={`flex shrink-0 items-center gap-3 rounded-md px-3 py-2.5 text-sm ${view === "connections" ? "bg-[#e2e7ce] font-medium text-[#3c4320]" : "text-[#625b65] hover:bg-[#e8e2da] hover:text-[#211b22]"} ${focus}`}
@@ -216,19 +255,26 @@ export default async function Home({
         <div className="min-w-0 flex-1">
           <header className="flex min-h-16 items-center justify-between gap-4 border-b border-[#e8e2da] px-5 sm:px-8 lg:px-10">
             <p className="text-sm font-medium">Workspace</p>
-            {!view && (
-              <form action="/home" method="get">
-                <button
-                  className={`rounded-md border border-[#d9d2c8] bg-white px-3 py-1.5 text-sm hover:bg-[#f3f0ea] ${focus}`}
-                >
-                  Refresh
-                </button>
-              </form>
-            )}
+            <form action="/home" method="get">
+              {view && <input type="hidden" name="view" value={view} />}
+              <button
+                className={`rounded-md border border-[#d9d2c8] bg-white px-3 py-1.5 text-sm hover:bg-[#f3f0ea] ${focus}`}
+              >
+                Refresh
+              </button>
+            </form>
           </header>
 
           {view === "connections" ? (
-            <ConnectionsView />
+            <Suspense
+              fallback={
+                <p role="status" className="m-8 text-sm text-[#625b65]">
+                  Checking Google permissions…
+                </p>
+              }
+            >
+              <ConnectionsView />
+            </Suspense>
           ) : !dashboard ? (
             <p role="alert" className="m-8 text-sm text-[#9e481f]">
               The workspace is unavailable. Refresh to try again.

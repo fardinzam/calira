@@ -1,13 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { OAuth2Client } from "google-auth-library";
 
-export const googleScopes = [
-  "https://www.googleapis.com/auth/forms.responses.readonly",
-  "https://www.googleapis.com/auth/forms.body.readonly",
-  "https://www.googleapis.com/auth/calendar.events.owned",
-  "https://www.googleapis.com/auth/gmail.send",
-  "https://www.googleapis.com/auth/spreadsheets",
-];
+const appScopes = {
+  "Google Forms": [
+    "https://www.googleapis.com/auth/forms.responses.readonly",
+    "https://www.googleapis.com/auth/forms.body.readonly",
+  ],
+  "Google Calendar": ["https://www.googleapis.com/auth/calendar.events.owned"],
+  Gmail: ["https://www.googleapis.com/auth/gmail.send"],
+  "Google Sheets": ["https://www.googleapis.com/auth/spreadsheets"],
+};
+
+export const googleScopes = Object.values(appScopes).flat();
 
 export function getGoogleSenderEmail(
   env: Record<string, string | undefined> = process.env,
@@ -68,4 +72,36 @@ export async function getGoogleAuth(): Promise<OAuth2Client> {
     refresh_token: (token as { refresh_token: string }).refresh_token,
   });
   return client;
+}
+
+export async function googleConnectionStatus() {
+  let email: string | undefined;
+  let scopes: string[] = [];
+  let status: "connected" | "reconnect" | "unavailable" = "unavailable";
+  try {
+    email = getGoogleSenderEmail();
+    const auth = await getGoogleAuth();
+    const { token } = await auth.getAccessToken();
+    if (token) {
+      scopes = (await auth.getTokenInfo(token)).scopes;
+      status = googleScopes.every((scope) => scopes.includes(scope))
+        ? "connected"
+        : "reconnect";
+    }
+  } catch (error) {
+    const response = (
+      error as { response?: { data?: { error?: string } } } | null
+    )?.response;
+    if (
+      response?.data?.error === "invalid_grant" ||
+      (error instanceof Error && error.message.startsWith("GOOGLE_TOKEN_FILE"))
+    ) {
+      status = "reconnect";
+    }
+  }
+  const apps = Object.entries(appScopes).map(([name, required]) => ({
+    name,
+    authorized: required.every((scope) => scopes.includes(scope)),
+  }));
+  return { email, status, apps };
 }
