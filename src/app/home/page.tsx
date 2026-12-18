@@ -203,7 +203,7 @@ export default async function Home({
               Manage connections
             </Link>
           </nav>
-          <div className="mt-auto flex flex-wrap items-center justify-between gap-4 border-t border-[#e0d9cf] px-5 py-4 lg:block lg:px-6 lg:py-6">
+          <div className="mt-auto min-w-0 flex flex-wrap items-center justify-between gap-4 border-t border-[#e0d9cf] px-5 py-4 lg:block lg:px-6 lg:py-6">
             <Link
               href="/runs"
               className={`inline-flex items-center gap-1 text-sm font-medium text-[#4c5420] underline underline-offset-4 ${focus}`}
@@ -329,7 +329,7 @@ export default async function Home({
                           >
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2.5">
-                                <h2 className="min-w-0 font-medium tracking-[-0.015em] break-words">
+                                <h2 className="min-w-0 font-medium tracking-[-0.015em] [overflow-wrap:anywhere]">
                                   <Link
                                     href={`/workflows/${workflow.id}`}
                                     className={`after:absolute after:inset-0 ${focus}`}
@@ -402,8 +402,8 @@ export default async function Home({
                     </div>
                   </div>
                   <p className="mt-4 text-xs leading-5 text-[#625b65]">
-                    The worker checks active Google Forms about once a minute.
-                    Refresh to see the latest results.
+                    Calira checks active forms about once a minute while
+                    running. Refresh to see the latest results.
                   </p>
                 </section>
 
@@ -476,7 +476,7 @@ export default async function Home({
                                 <Icon size={19} aria-hidden="true" />
                               </span>
                               <div className="min-w-0">
-                                <p className="text-sm font-medium break-words">
+                                <p className="text-sm font-medium [overflow-wrap:anywhere]">
                                   {run.workflowName}
                                 </p>
                                 <p className="mt-1 text-sm text-[#625b65]">

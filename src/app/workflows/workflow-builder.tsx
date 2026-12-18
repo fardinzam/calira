@@ -743,7 +743,13 @@ export default function WorkflowBuilder({
             type="button"
             onClick={undo}
             disabled={locked || past.length === 0}
-            title="Undo"
+            title={
+              enabled
+                ? "Pause before editing"
+                : past.length
+                  ? "Undo"
+                  : "Nothing to undo"
+            }
             aria-label="Undo"
             className={`flex size-9 items-center justify-center rounded-md border border-[#e8e2da] hover:bg-[#f3f0ea] disabled:opacity-40 ${focus}`}
           >
@@ -753,7 +759,13 @@ export default function WorkflowBuilder({
             type="button"
             onClick={redo}
             disabled={locked || future.length === 0}
-            title="Redo"
+            title={
+              enabled
+                ? "Pause before editing"
+                : future.length
+                  ? "Redo"
+                  : "Nothing to redo"
+            }
             aria-label="Redo"
             className={`flex size-9 items-center justify-center rounded-md border border-[#e8e2da] hover:bg-[#f3f0ea] disabled:opacity-40 ${focus}`}
           >
@@ -794,6 +806,7 @@ export default function WorkflowBuilder({
               <button
                 type="button"
                 disabled={busy || loading}
+                title={loading ? "Wait for form questions to load" : undefined}
                 onClick={() => {
                   if (checkInputs(true)) publishDialogRef.current?.showModal();
                 }}
@@ -990,7 +1003,7 @@ export default function WorkflowBuilder({
                     type="button"
                     disabled={locked}
                     onClick={reset}
-                    className={`mt-7 rounded-md border border-[#d9d2c8] px-3 py-2 text-sm font-medium hover:bg-[#f3f0ea] ${focus}`}
+                    className={`mt-7 rounded-md border border-[#d9d2c8] px-3 py-2 text-sm font-medium disabled:opacity-50 enabled:hover:bg-[#f3f0ea] ${focus}`}
                   >
                     Reset changes
                   </button>
@@ -1168,8 +1181,9 @@ export default function WorkflowBuilder({
               <div>
                 <h2 className="text-base font-medium">Step settings</h2>
                 <p className="mt-1 text-xs text-[#817781]">
-                  {selectedIndex === 0 ? "Trigger" : `Step ${selectedIndex}`} ·{" "}
-                  {selectedOperation.kind}
+                  {selectedIndex === 0
+                    ? "Trigger"
+                    : `Step ${selectedIndex} · ${selectedOperation.kind}`}
                 </p>
               </div>
               <button
@@ -1240,7 +1254,9 @@ export default function WorkflowBuilder({
                   {questions.length > 0 && (
                     <div>
                       <p role="status" className="font-medium">
-                        {questions.length} questions available
+                        {questions.length}{" "}
+                        {questions.length === 1 ? "question" : "questions"}{" "}
+                        available
                       </p>
                       <ul className="mt-2 divide-y divide-[#e8e2da]">
                         {questions.map((q) => (
@@ -1437,7 +1453,9 @@ export default function WorkflowBuilder({
                     className="mt-0.5 shrink-0"
                     aria-hidden="true"
                   />
-                  Load Form questions and complete the required inputs.
+                  {questions.length
+                    ? "Complete the required inputs."
+                    : "Load form questions to continue."}
                 </p>
               )}
               {selectedIndex > 0 && !locked && (
@@ -1585,9 +1603,8 @@ export default function WorkflowBuilder({
         </h2>
         <p className="mt-3 break-words text-sm">{name}</p>
         <p className="mt-2 text-sm text-[#625b65]">
-          New Form responses will trigger this workflow while the worker is
-          running. Any previously queued runs will resume with their original
-          settings.
+          Calira will process new form responses while automation is running.
+          Any previously queued runs will resume with their original settings.
         </p>
         <div className="mt-6 flex justify-end gap-3 text-sm">
           <button

@@ -29,7 +29,7 @@ export default async function RunDetailPage({
     return (
       <main className="mx-auto max-w-4xl p-8">
         <Link href="/runs" className="text-[#4c5420] underline">
-          All runs
+          Run history
         </Link>
         <p role="alert" className="mt-6">
           Run details are unavailable. Refresh to try again.
@@ -43,10 +43,10 @@ export default async function RunDetailPage({
 
   return (
     <main className="min-h-svh bg-[#fffdf9] px-5 py-9 text-[#211b22]">
-      <div className="mx-auto max-w-4xl break-words">
+      <div className="mx-auto max-w-4xl [overflow-wrap:anywhere]">
         <nav className="flex gap-5 text-sm font-medium text-[#4c5420]">
           <Link href="/runs" className="hover:underline">
-            ← All runs
+            ← Run history
           </Link>
           <Link href="/home" className="hover:underline">
             Workspace
@@ -106,8 +106,8 @@ export default async function RunDetailPage({
           gmail?.manualRetry &&
           gmail?.state === "pending" && (
             <p role="status" className="mt-4 text-sm text-green-800">
-              Gmail step queued. The worker will process it when the workflow is
-              enabled.
+              Gmail step queued. Calira will retry it when the workflow is
+              active.
             </p>
           )}
         {retryResult === "queued" &&

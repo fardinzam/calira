@@ -17,7 +17,7 @@ export default async function RunsPage() {
         >
           ← Workspace
         </Link>
-        <div className="mt-7 flex items-center justify-between gap-3">
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-medium tracking-tight">Run history</h1>
           <form action="/runs" method="get">
             <button className="rounded-md border border-[#d9d2c8] px-3 py-2 text-sm hover:bg-[#f3f0ea]">
@@ -26,8 +26,8 @@ export default async function RunsPage() {
           </form>
         </div>
         <p className="mt-3 mb-6 text-sm leading-6 text-[#625b65]">
-          Queued runs are waiting for the worker. Detection history shows
-          earlier responses that had no saved actions.
+          Queued runs are waiting to start. Detection history shows earlier
+          responses that had no saved actions.
         </p>
         {runs ? (
           <RunList runs={runs} />
