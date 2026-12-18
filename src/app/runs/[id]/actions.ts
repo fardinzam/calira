@@ -1,9 +1,11 @@
 "use server";
 
+import { requireOwner } from "@/auth";
 import { redirect } from "next/navigation";
 import { requestGmailRetry } from "@/lib/run-execution";
 
 export async function retryGmailAction(runId: string, formData: FormData) {
+  await requireOwner();
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
       runId,

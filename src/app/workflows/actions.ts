@@ -1,5 +1,6 @@
 "use server";
 
+import { requireOwner } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
@@ -33,6 +34,7 @@ function safeBuilderError(error: unknown): string {
 }
 
 export async function loadBuilderForm(formId: string) {
+  await requireOwner();
   try {
     return { metadata: await getFormQuestions(stringValue(formId).trim()) };
   } catch (error) {
@@ -53,6 +55,7 @@ export async function saveCanvas(input: {
   config: unknown;
   saveAs: "draft" | "publish";
 }) {
+  await requireOwner();
   let metadata: FormMetadata | undefined;
   try {
     if (input?.saveAs !== "draft" && input?.saveAs !== "publish")
@@ -85,6 +88,7 @@ export async function saveCanvas(input: {
 }
 
 export async function pauseCanvas(id: string) {
+  await requireOwner();
   try {
     await setWorkflowEnabled(id, false, new Date());
     revalidatePath(`/workflows/${id}`);
@@ -95,6 +99,7 @@ export async function pauseCanvas(id: string) {
 }
 
 export async function createWorkflow(formData: FormData): Promise<void> {
+  await requireOwner();
   try {
     await saveWorkflow({
       name: String(formData.get("name") ?? ""),
@@ -116,6 +121,7 @@ export async function createWorkflow(formData: FormData): Promise<void> {
 }
 
 export async function toggleWorkflow(formData: FormData): Promise<void> {
+  await requireOwner();
   const id = formData.get("id");
   const enabled = formData.get("enabled");
   if (
@@ -158,6 +164,7 @@ export async function toggleWorkflow(formData: FormData): Promise<void> {
 }
 
 export async function deleteCanvas(id: string, confirmed: boolean) {
+  await requireOwner();
   if (confirmed !== true) return { error: "Confirm deletion first." };
   try {
     if (await deleteUnusedDraft(id)) return { deleted: true };
