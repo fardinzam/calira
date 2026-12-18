@@ -5,28 +5,24 @@ import { useEffect, useRef, useState } from "react";
 
 const examples = [
   {
-    label: "Customer updates",
-    title: "From payment to a clear record",
-    detail: "Record a payment and send a tailored follow-up.",
-    apps: ["Stripe", "Google Sheets", "Gmail"],
+    label: "Lead capture",
+    title: "Follow up with every lead",
+    detail: "Add a new lead to a spreadsheet and send a personalized email.",
+    apps: ["Google Forms", "Google Sheets", "Gmail"],
   },
   {
-    label: "Team handoffs",
-    title: "Turn a response into next steps",
-    detail: "Make a task from a form and notify the team.",
-    apps: ["Google Forms", "Trello", "Slack"],
+    label: "Appointment booking",
+    title: "Confirm qualifying appointments",
+    detail:
+      "When a request matches your filter, create a calendar event and email a confirmation.",
+    apps: ["Google Forms", "Filter", "Google Calendar", "Gmail"],
   },
   {
-    label: "Shared knowledge",
-    title: "Keep everyone in the loop",
-    detail: "Share an update when a tracked page changes.",
-    apps: ["Notion", "Slack"],
-  },
-  {
-    label: "Simple follow-ups",
-    title: "Act only when it fits",
-    detail: "Send a message for rows that meet your condition.",
-    apps: ["Google Sheets", "Filter", "Gmail"],
+    label: "Priority notification",
+    title: "Catch urgent requests",
+    detail:
+      "Send an email only when someone selects High priority on your form.",
+    apps: ["Google Forms", "Filter", "Gmail"],
   },
 ];
 
@@ -156,7 +152,7 @@ export default function ExamplesCarousel() {
               href="/workflows/new"
               className="rounded-md bg-[#626A2A] px-7 py-3 text-sm font-medium text-white hover:bg-[#4C5420] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#626A2A]"
             >
-              Get started ↗
+              Build from scratch ↗
             </Link>
           </div>
         </div>

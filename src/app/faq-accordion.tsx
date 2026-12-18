@@ -6,12 +6,12 @@ const questions = [
   {
     question: "Can I make my own workflow?",
     answer:
-      "Yes. Choose a supported trigger, arrange actions, add conditions when useful, and map data between steps. Calira does not limit you to preset sequences.",
+      "Yes. Start with a Google Form and arrange up to three actions. You can add a filter before the actions to continue only when one answer matches a value you choose.",
   },
   {
-    question: "Does Calira connect to every app?",
+    question: "Which apps can I use?",
     answer:
-      "Calira keeps a small, maintained catalog. Each app includes specific supported triggers or actions, and useful operations can grow over time.",
+      "A new Google Forms response can add a row to Google Sheets, create a Google Calendar event and send an email through Gmail. Each action can appear once per workflow.",
   },
   {
     question: "What happens when a step fails?",
