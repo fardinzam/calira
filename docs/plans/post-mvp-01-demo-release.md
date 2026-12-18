@@ -1,6 +1,6 @@
 # Calira demo release implementation plan
 
-**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B is implemented with a physical trackpad check pending. Task 05 passed with synthetic responses and live Google writes on December 17. Task 06 passed on December 17. Task 07 passed with live Google sign-in on December 17. Tasks 08 and 09 remain pending. Task 10 is optional and deferred until after Friday's demo.
+**Status** — Tasks 01 through 03 were verified on December 16, 2026 and Task 04 on December 17. Task 04B is implemented with a physical trackpad check pending. Task 05 passed with synthetic responses and live Google writes on December 17. Task 06 passed on December 17. Task 07 passed with live Google sign-in on December 17. Task 08 is implemented with the final laptop walkthrough pending. Task 09 remains pending. Task 10 is optional and deferred until after Friday's demo.
 
 **Goal** — By Thursday night, December 17, 2026, the owner can sign in, build a workflow from scratch, publish it, submit a Google Form and inspect the real results. Rehearse Friday morning before the December 18 afternoon demo.
 
@@ -219,11 +219,17 @@ All 192 tests passed on a separate database. Coverage includes empty and unavail
 
 ### 08 · Make every visible promise accurate
 
-**Files** — `src/app/page.tsx`, `layout.tsx`, `examples-carousel.tsx`, `faq-accordion.tsx`, `demo-modal.tsx`, `home/page.tsx`, `mvp/page.tsx` and `builder-preview/page.tsx` under `src/app/`.
+**Files** — Authentication, marketing pages, dashboard, workflow editor, run pages, Google authorization helper and related tests. Removed the demo modal. The existing preview redirect needed no changes.
 
-- [ ] Route every build button to the real editor through sign-in. Redirect old MVP and preview URLs to the dashboard and editor. Use Calira titles and consistent navigation through run details.
-- [ ] Replace unsupported app examples with verified workflows. Hide unfinished templates, video, test-run controls and unsaved notes. Show the real owner connection status and reconnection guidance on failure.
+- [x] Route every build button to the real editor through sign-in. Redirect old MVP and preview URLs to the dashboard and editor. Use Calira titles and consistent navigation through run details.
+- [x] Replace unsupported app examples with verified workflows. Hide unfinished templates, video, test-run controls and unsaved notes. Show the real owner connection status and reconnection guidance on failure.
 - [ ] Walk every visible link and button on the presentation laptop. Check loading, empty and error states, long question titles and the canvas at presentation zoom.
+
+**Verification on December 17** — All 198 tests passed on a disposable database. Formatting, lint, type checking and the production build passed. The browser check covered header and footer section links, all three example selectors, all FAQ answers and the build link to sign-in with the editor destination preserved. A local production build with a test owner and disposable data covered dashboard navigation, missing Google permissions, run details, the link back to a workflow, empty editor validation, sidebar controls, zoom, fit, reset, adding and moving steps, undo and redo. An isolated editor with synthetic form metadata wrapped a 321-character question at 1280×720 and 1436×745. The filter selector exposed the full title.
+
+Checked all five live Google permissions across the four apps. The email shown is the configured Gmail sender. The permission check does not verify the token holder’s identity or access to individual files. The read-only review caught and resolved the sender label ambiguity. The worker lock test now limits its query to the current test database after an intermittent failure during verification.
+
+**Still to rehearse** — Follow a build link through real Google sign-in, walk the remaining controls at the actual presentation zoom and verify live writes during Task 09. Browser checks used synthetic data for private pages and did not send messages, append rows or create events.
 
 ### 09 · Verify Thursday night and rehearse Friday
 

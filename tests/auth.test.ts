@@ -140,3 +140,26 @@ test("owner identity is exact and missing configuration denies access", async ()
     process.env.AUTH_OWNER_SUB = ownerId;
   }
 });
+
+test("build links return to the editor and legacy routes redirect", async () => {
+  const { default: Login } = await import("../src/app/login/page");
+  const { default: Overview } = await import("../src/app/mvp/page");
+  const { default: Preview } = await import("../src/app/builder-preview/page");
+  const { default: New } = await import("../src/app/workflows/new/page");
+  assert.throws(Overview, redirectsTo("/home"));
+  assert.throws(Preview, redirectsTo("/workflows/new"));
+  await setSession();
+  await assert.rejects(
+    Login({ searchParams: Promise.resolve({ next: "build" }) }),
+    redirectsTo("/workflows/new"),
+  );
+  await assert.rejects(
+    Login({ searchParams: Promise.resolve({ next: "https://example.com" }) }),
+    redirectsTo("/home"),
+  );
+  const editor = renderToStaticMarkup(
+    await New({ searchParams: Promise.resolve({}) }),
+  );
+  assert.match(editor, /Publish/);
+  assert.doesNotMatch(editor, /aria-label="Notes"|Test run|Step notes/);
+});

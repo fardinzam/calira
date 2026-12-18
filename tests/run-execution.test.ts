@@ -783,7 +783,7 @@ test("lost advisory-lock connection stops the current cycle", async () => {
     await assert.rejects(
       withWorkerLock(db, async (assertActive) => {
         const lock = await db.query<{ pid: number }>(
-          "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND classid = 48274 AND objid = 4 AND granted",
+          "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND classid = 48274 AND objid = 4 AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
         );
         assert.equal(lock.rowCount, 1);
         await db.query("SELECT pg_terminate_backend($1)", [lock.rows[0].pid]);
