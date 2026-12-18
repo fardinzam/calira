@@ -234,7 +234,7 @@ Checked all five live Google permissions across the four apps. The email shown i
 ### 09 · Verify Thursday night and rehearse Friday
 
 - [x] Run `npm run format:check`, `npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build`. Recheck migration tests and verify the demo database is current.
-- [ ] Before rehearsal, start PostgreSQL, the built app with `npm run start` and one `npm run worker` process against the same demo database. Verify Google login, the worker grant and a recent successful poll.
+- [x] Before rehearsal, start PostgreSQL, the built app with `npm run start` and one `npm run worker` process against the same demo database. Verify Google login, the worker grant and a recent successful poll.
 - [ ] At presentation resolution, fit the workflow, zoom in to explain a mapping, pan to the next action and reset the view before publishing. Verify the published order matches the canvas.
 - [ ] Use distinct Forms or pause unrelated workflows. Build lead capture live, show a saved appointment workflow and edit the priority filter. Submit fresh responses after publishing. Inspect run details and verify the actual inbox, sheet and calendar. Keep the terminal out of the presentation.
 - [ ] Restart the worker and confirm no duplicate effects. Use mocked failures for recovery tests. Keep a previously verified run available if the network fails during the presentation.
@@ -245,6 +245,16 @@ Checked all five live Google permissions across the four apps. The email shown i
 On December 17, 2026, `npm run format:check`, `npm run lint`, `npx tsc --noEmit` and `npm run build` passed on revision `bee1db7`. On a disposable local database, `npm run db:migrate` applied 001 through 006 and `npm test` passed all 198 tests, including four migration tests. The disposable database was removed. Point both `DATABASE_URL` and `TEST_DATABASE_URL` at a disposable database when repeating the suite.
 
 A read-only check of `schema_migration` on the demo database confirmed 001 through 006. The baseline was seven workflows, none active, and seven runs. The application queries returned all seven workflows and seven run summaries. Three queued records were historical detections without action snapshots. Leave the existing workflows paused.
+
+#### 09B · Local startup
+
+1. From the project folder, confirm PostgreSQL is accepting connections. Keep the same ignored `.env.local` for both processes. Use the saved owner web client for login and the separate Google grant for workflows.
+2. Close the development server with Control+C after saving changes. Run `npm run build` if the code has changed. Run `npm run start -- --hostname 127.0.0.1` in one terminal. Open [Calira](http://localhost:3000) using localhost for the registered callback.
+3. Check for an existing worker. After any code or credential changes, let the current cycle finish and stop the old worker with Control+C. The worker does not reload changes automatically. Run `npm run worker` in a second terminal once the old process has stopped. Leave both terminals running in the background. The worker waits 60 seconds between cycles.
+4. Sign in, open **Manage connections** and check all four permissions. A successful poll also needs an active workflow and access to its specific Form. Check its last poll on the dashboard before submitting.
+5. To stop, pause the rehearsal workflow after its last run finishes. Use Control+C in each terminal. To resume development, run `npm run dev` after the production server exits.
+
+**December 17 result** — Switched from the development server to the production build on port 3000. PostgreSQL was already running. Initially kept the existing single worker. Restarted it in 09D to load the current Sheets code. The owner signed in and Manage connections showed all four apps authorized. The worker had all five required scopes. It successfully checked the workflow newly published from the browser in the same database.
 
 **How to explain it during the demo**
 
