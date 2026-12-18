@@ -14,10 +14,6 @@ html:has(#landing-page) {
   animation: integration-marquee 30s linear infinite;
 }
 
-.demo-dialog::backdrop {
-  background: rgb(33 27 34 / 75%);
-}
-
 @keyframes example-outline {
   to {
     stroke-dashoffset: 0;

@@ -10,30 +10,20 @@ import {
 } from "@phosphor-icons/react/ssr";
 import ExamplesCarousel from "./examples-carousel";
 import FaqAccordion from "./faq-accordion";
-import DemoModal from "./demo-modal";
 
 export const metadata: Metadata = {
   title: "Calira — Workflows Made Yours",
   description:
-    "Build your own workflows across a curated catalog of apps, with clear results for every run.",
+    "Automate Google Forms responses with Sheets, Calendar and Gmail.",
 };
 
-const appNames = [
-  "Google Forms",
-  "Google Sheets",
-  "Gmail",
-  "Calendar",
-  "Slack",
-  "Notion",
-  "Stripe",
-  "Trello",
-];
+const appNames = ["Google Forms", "Google Sheets", "Gmail", "Google Calendar"];
 
 const process = [
   [
     "01",
-    "Choose a starting point",
-    "Start when a supported app changes, from a new response to a paid invoice.",
+    "Choose a Google Form",
+    "Start a workflow when someone submits a new response.",
   ],
   [
     "02",
@@ -43,7 +33,7 @@ const process = [
   [
     "03",
     "Pass the right details",
-    "Map data from the trigger or an earlier step into each action.",
+    "Choose which form answers to include in each action.",
   ],
   [
     "04",
@@ -60,17 +50,17 @@ const features = [
   },
   {
     title: "Useful data mapping",
-    body: "Carry details from one step to the next without manual copying.",
+    body: "Use form answers to personalize emails and fill spreadsheet columns.",
     Icon: ArrowsLeftRightIcon,
   },
   {
     title: "Conditions when they help",
-    body: "Continue only when the data meets a rule you choose.",
+    body: "Continue only when a form answer matches the value you choose.",
     Icon: FunnelIcon,
   },
   {
-    title: "Curated connections",
-    body: "Each supported operation has a clear purpose and result.",
+    title: "Google integrations",
+    body: "Add a row in Sheets, create a Calendar event or send a message with Gmail.",
     Icon: PlugsConnectedIcon,
   },
   {
@@ -194,9 +184,9 @@ function Marketing() {
           Make the busywork move itself
         </h1>
         <p className="mx-auto mt-7 max-w-2xl text-base leading-7 text-[#625b65] sm:text-lg">
-          Connect the apps you use. Build the workflow you need. Calira gives
-          you a focused set of integrations and the freedom to put their
-          triggers and actions together your way.
+          Turn Google Forms responses into spreadsheet rows, calendar events and
+          personalized emails. Choose which answers should trigger the next
+          step.
         </p>
         <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
           <Link
@@ -205,7 +195,6 @@ function Marketing() {
           >
             Build a workflow ↗
           </Link>
-          <DemoModal />
         </div>
       </section>
 
@@ -235,10 +224,10 @@ function Marketing() {
                 <p className="text-xs font-bold">My workflows</p>
                 <div className="mt-6 space-y-2 text-[11px] text-[#817781]">
                   <p className="rounded-md bg-[#e9edda] px-2 py-2 font-bold text-[#626A2A]">
-                    Payment follow-up
+                    Lead capture
                   </p>
-                  <p className="px-2 py-2">New lead handoff</p>
-                  <p className="px-2 py-2">Team updates</p>
+                  <p className="px-2 py-2">Appointment booking</p>
+                  <p className="px-2 py-2">Priority notification</p>
                 </div>
               </aside>
               <div className="bg-[radial-gradient(#e5e8dc_1px,transparent_1px)] p-5 text-left [background-size:18px_18px] sm:p-7">
@@ -248,21 +237,20 @@ function Marketing() {
                       WORKFLOW
                     </p>
                     <h2 className="text-lg font-bold tracking-tight">
-                      Payment follow-up
+                      Lead capture
                     </h2>
                   </div>
                   <span className="rounded-md border border-[#d9d2c8] bg-white px-3 py-2 text-[11px] font-semibold">
-                    Test ↗
+                    Published
                   </span>
                 </div>
                 <div className="mx-auto max-w-[340px]">
                   {[
-                    ["Stripe", "TRIGGER", "New payment in Stripe", "#6453cc"],
                     [
-                      "Filter",
-                      "CONDITION · OPTIONAL",
-                      "Amount above $100",
-                      "#312b38",
+                      "Forms",
+                      "TRIGGER",
+                      "New response in Google Forms",
+                      "#7248b9",
                     ],
                     ["Sheets", "ACTION", "Create row in Sheets", "#279b69"],
                     ["Gmail", "ACTION", "Send follow-up with Gmail", "#d95f55"],
@@ -288,7 +276,7 @@ function Marketing() {
                     </div>
                   ))}
                   <p className="mt-3 text-center text-xs font-bold text-[#626A2A]">
-                    ＋ Add another step
+                    3 steps
                   </p>
                 </div>
               </div>
@@ -298,19 +286,19 @@ function Marketing() {
                 </p>
                 <h3 className="mt-2 text-sm font-bold">Create row in Sheets</h3>
                 <p className="mt-2 text-[11px] leading-4 text-[#817781]">
-                  Map details from earlier steps into this row.
+                  Choose form answers for this row.
                 </p>
                 <div className="mt-6 space-y-4 text-[11px]">
                   <div>
                     <p className="mb-1 font-semibold">Customer</p>
                     <p className="rounded-md border border-[#e8e2da] p-2 text-[#626A2A]">
-                      Stripe · Customer name
+                      Forms · Name
                     </p>
                   </div>
                   <div>
-                    <p className="mb-1 font-semibold">Amount</p>
+                    <p className="mb-1 font-semibold">Email</p>
                     <p className="rounded-md border border-[#e8e2da] p-2 text-[#626A2A]">
-                      Stripe · Payment amount
+                      Forms · Email address
                     </p>
                   </div>
                 </div>
@@ -340,7 +328,7 @@ function Marketing() {
                 <div
                   key={copy}
                   aria-hidden={copy === 1}
-                  className="flex shrink-0 items-center gap-16 pr-16 text-lg font-medium tracking-tight text-[#514953] sm:gap-20 sm:pr-20 sm:text-xl"
+                  className="flex min-w-[min(100vw,80rem)] shrink-0 items-center justify-around gap-16 pr-16 text-lg font-medium tracking-tight text-[#514953] sm:gap-20 sm:pr-20 sm:text-xl"
                 >
                   {appNames.map((app) => (
                     <span key={app} className="shrink-0 whitespace-nowrap">
@@ -361,38 +349,36 @@ function Marketing() {
               Your apps work better together.
             </h2>
             <p className="mt-7 max-w-xl text-lg leading-7 text-[#625b65]">
-              Calira connects a small set of useful app operations and lets you
-              decide how they fit together. Start with a trigger, add the
-              actions that matter, and leave the rest out.
+              Start with a Google Form. Save each response to a sheet, schedule
+              an event, or send an email. Combine the actions in the order you
+              need.
             </p>
           </div>
           <div className="relative min-h-[380px] overflow-hidden rounded-2xl bg-[#ecf4ef] p-6 sm:p-10">
             <div className="absolute -right-15 -top-15 size-50 rounded-full bg-[#dce4c6] blur-3xl" />
             <div className="absolute -bottom-20 -left-10 size-65 rounded-full bg-[#ffd7be] blur-3xl" />
             <div className="relative mx-auto max-w-[400px] text-center">
-              <div className="grid grid-cols-3 gap-3 text-xs font-bold">
-                <span className="rounded-xl bg-white p-5 shadow-sm">
-                  Stripe
-                </span>
-                <span className="rounded-xl bg-white p-5 shadow-sm">Forms</span>
-                <span className="rounded-xl bg-white p-5 shadow-sm">
-                  Notion
-                </span>
-              </div>
+              <span className="inline-block rounded-xl bg-white p-5 text-xs font-bold shadow-sm">
+                Google Forms
+              </span>
               <div className="mx-auto h-9 w-px bg-[#a3a3a3]" />
               <div className="mx-auto w-max rounded-2xl bg-[#626A2A] px-9 py-5 text-2xl font-black text-white shadow-lg">
                 calira.
               </div>
               <div className="mx-auto h-9 w-px bg-[#a3a3a3]" />
               <div className="grid grid-cols-3 gap-3 text-xs font-bold">
-                <span className="rounded-xl bg-white p-5 shadow-sm">
+                <span className="rounded-xl bg-white px-1 py-5 shadow-sm">
                   Sheets
                 </span>
-                <span className="rounded-xl bg-white p-5 shadow-sm">Gmail</span>
-                <span className="rounded-xl bg-white p-5 shadow-sm">Slack</span>
+                <span className="rounded-xl bg-white px-1 py-5 shadow-sm">
+                  Gmail
+                </span>
+                <span className="rounded-xl bg-white px-1 py-5 shadow-sm">
+                  Calendar
+                </span>
               </div>
               <p className="mt-6 text-xs font-semibold text-[#514953]">
-                Choose the operations. Make your own combination.
+                One form, up to three actions.
               </p>
             </div>
           </div>
@@ -490,8 +476,7 @@ function Marketing() {
           Give your apps a shared purpose.
         </h2>
         <p className="mx-auto mt-6 max-w-xl text-base leading-7 text-[#edf0df]">
-          Make a workflow around the work you actually do, with the apps you
-          choose from Calira’s curated catalog.
+          Choose a form and decide what happens after each submission.
         </p>
         <Link
           href="/workflows/new"

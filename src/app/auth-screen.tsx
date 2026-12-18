@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { GoogleLogo } from "@phosphor-icons/react/dist/ssr";
 
-const steps = ["Connect your apps", "Build your workflow", "Follow every run"];
+const steps = ["Choose a form", "Build your workflow", "Follow every run"];
 
 export default function AuthScreen({
   login,
@@ -37,8 +37,8 @@ export default function AuthScreen({
                 Make room for the work that matters.
               </h1>
               <p className="mt-5 max-w-md text-base leading-7 text-[#edf0df]">
-                Connect a focused set of apps, shape your own workflow, and see
-                what happened at every step.
+                Start with Google Forms, choose your actions, and see what
+                happened at every step.
               </p>
               <div className="mt-10 hidden grid-cols-3 gap-3 sm:grid lg:mt-12">
                 {steps.map((step, index) => (

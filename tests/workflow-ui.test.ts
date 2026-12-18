@@ -522,12 +522,12 @@ test("home presents workflow composition without the workspace panel", async () 
   assert.doesNotMatch(html, /id="workspace"|Open current workspace/);
   assert.match(html, /Log in/);
   assert.match(html, /Get started/);
-  assert.match(html, /View demo/);
+  assert.doesNotMatch(html, /View demo/);
   assert.match(html, /integration-marquee/);
   assert.match(html, /drag-and-drop/i);
-  assert.match(html, /Stripe/);
+  assert.match(html, /Google Forms/);
   assert.match(html, /Sheets/);
-  assert.match(html, /Slack/);
+  assert.match(html, /Google Calendar/);
   assert.doesNotMatch(html, /For consultation requests/i);
   assert.match(html, /href="\/workflows\/new"/);
   assert.doesNotMatch(html, /A small catalog\. A lot of ways/);
