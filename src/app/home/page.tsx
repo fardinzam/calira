@@ -1,4 +1,5 @@
-import { requireOwner } from "@/auth";
+import Image from "next/image";
+import { requireOwner, signOut } from "@/auth";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listWorkflows } from "@/lib/workflows";
@@ -141,12 +142,18 @@ function needsReview(run: RunSummary) {
   );
 }
 
+async function logout() {
+  "use server";
+  await requireOwner();
+  await signOut({ redirectTo: "/login" });
+}
+
 export default async function Home({
   searchParams,
 }: {
   searchParams: Promise<{ view?: string }>;
 }) {
-  await requireOwner();
+  const user = await requireOwner();
   const { view } = await searchParams;
   const dashboard =
     view === "connections" || view === "templates"
@@ -217,7 +224,7 @@ export default async function Home({
               Templates
             </Link>
           </nav>
-          <div className="mt-auto hidden border-t border-[#e0d9cf] px-6 py-6 lg:block">
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-4 border-t border-[#e0d9cf] px-5 py-4 lg:block lg:px-6 lg:py-6">
             <Link
               href="/runs"
               className={`inline-flex items-center gap-1 text-sm font-medium text-[#4c5420] underline underline-offset-4 ${focus}`}
@@ -225,6 +232,44 @@ export default async function Home({
               Run history
               <ArrowUpRight size={15} aria-hidden="true" />
             </Link>
+            <div className="flex min-w-0 items-center gap-2.5 lg:mt-6">
+              {user.image ? (
+                <Image
+                  unoptimized
+                  src={user.image}
+                  referrerPolicy="no-referrer"
+                  alt=""
+                  width={34}
+                  height={34}
+                  className="size-9 rounded-full"
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#e2e7ce] text-sm font-medium text-[#3c4320]"
+                >
+                  {(user.name || user.email || "C")[0]}
+                </span>
+              )}
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">
+                  {user.name || "Workspace owner"}
+                </p>
+                <p
+                  title={user.email ?? undefined}
+                  className="truncate text-xs text-[#625b65]"
+                >
+                  {user.email}
+                </p>
+              </div>
+            </div>
+            <form action={logout} className="lg:mt-4">
+              <button
+                className={`rounded-md border border-[#d9d2c8] bg-[#fffdf9] px-3 py-1.5 text-sm font-medium hover:bg-white lg:w-full ${focus}`}
+              >
+                Sign out
+              </button>
+            </form>
           </div>
         </aside>
 
