@@ -1,3 +1,4 @@
+import { requireOwner } from "@/auth";
 import Link from "next/link";
 import { listRuns } from "@/lib/runs";
 import RunList from "../runs/run-list";
@@ -17,6 +18,7 @@ export default async function Home({
 }: {
   searchParams?: Promise<{ error?: string }>;
 } = {}) {
+  await requireOwner();
   const params = (await searchParams) ?? {};
   let overview;
   try {

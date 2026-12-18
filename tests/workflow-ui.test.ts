@@ -1,10 +1,11 @@
+import { setSession } from "./owner-session";
 import cache from "next/cache";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { after, before, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Pool } from "pg";
 import { google, forms_v1 } from "googleapis";
@@ -27,6 +28,9 @@ const connectionString = process.env.TEST_DATABASE_URL;
 if (!connectionString) throw new Error("Missing TEST_DATABASE_URL");
 process.env.DATABASE_URL = connectionString;
 const db = new Pool({ connectionString });
+before(async () => {
+  await setSession();
+});
 after(() => db.end());
 
 const actions = import("../src/app/workflows/actions");
@@ -550,7 +554,7 @@ test("overview shows an empty state in an isolated schema without touching exist
         "tsx",
         "--input-type=module",
         "-e",
-        'import { renderToStaticMarkup } from "react-dom/server"; import * as page from "./src/app/mvp/page.tsx"; const Home = page.default.default; process.stdout.write(renderToStaticMarkup(await Home()));',
+        'import { renderToStaticMarkup } from "react-dom/server"; import * as session from "./tests/owner-session.ts"; await session.default.setSession(); const page=await import("./src/app/mvp/page.tsx"); const Home = page.default.default; process.stdout.write(renderToStaticMarkup(await Home()));',
       ],
       { env, encoding: "utf8" },
     );

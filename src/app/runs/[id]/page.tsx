@@ -1,3 +1,4 @@
+import { requireOwner } from "@/auth";
 import { RunTime, stateLabel } from "../run-list";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -15,6 +16,7 @@ export default async function RunDetailPage({
   params: Promise<{ id: string }>;
   searchParams?: Promise<{ retry?: string }>;
 }) {
+  await requireOwner();
   const { id } = await params;
   const retryResult = (await searchParams)?.retry;
   if (

@@ -1,3 +1,4 @@
+import { requireOwner } from "@/auth";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listWorkflows } from "@/lib/workflows";
@@ -145,6 +146,7 @@ export default async function Home({
 }: {
   searchParams: Promise<{ view?: string }>;
 }) {
+  await requireOwner();
   const { view } = await searchParams;
   const dashboard =
     view === "connections" || view === "templates"

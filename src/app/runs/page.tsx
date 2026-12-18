@@ -1,3 +1,4 @@
+import { requireOwner } from "@/auth";
 import Link from "next/link";
 import { listRunSummaries } from "@/lib/runs";
 import RunList from "./run-list";
@@ -5,6 +6,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Run history — Calira" };
 
 export default async function RunsPage() {
+  await requireOwner();
   const runs = await listRunSummaries().catch(() => null);
   return (
     <main className="min-h-svh bg-[#fffdf9] px-5 py-9 text-[#211b22]">

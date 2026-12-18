@@ -1,3 +1,4 @@
+import { setSession } from "./owner-session";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -55,6 +56,7 @@ const schema = `m03_ui_${randomUUID().replaceAll("-", "")}`;
 let db: Pool;
 
 before(async () => {
+  await setSession();
   await admin.query(`CREATE SCHEMA ${schema}`);
   const url = new URL(connectionString);
   url.searchParams.set("options", `-csearch_path=${schema}`);
@@ -159,6 +161,9 @@ test("workspace distinguishes empty data from a database outage", async () => {
   const render = async () =>
     renderToStaticMarkup(await Home({ searchParams: Promise.resolve({}) }));
   const empty = await render();
+  assert.match(empty, /Demo Owner/);
+  assert.match(empty, /owner@example.com/);
+  assert.match(empty, /Sign out/);
   assert.match(empty, /No workflows saved yet/);
   assert.match(empty, /No runs yet/);
   assert.match(empty, /href="\/workflows\/new"/);

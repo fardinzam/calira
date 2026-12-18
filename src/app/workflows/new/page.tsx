@@ -1,3 +1,4 @@
+import { requireOwner } from "@/auth";
 import WorkflowBuilder from "../workflow-builder";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,7 @@ export default async function NewWorkflow({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  await requireOwner();
   const { error } = await searchParams;
   return <WorkflowBuilder initialError={error ? errors[error] : undefined} />;
 }

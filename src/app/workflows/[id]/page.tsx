@@ -1,3 +1,4 @@
+import { requireOwner } from "@/auth";
 import { notFound } from "next/navigation";
 import { getWorkflow } from "@/lib/workflows";
 import WorkflowBuilder from "../workflow-builder";
@@ -7,6 +8,7 @@ export default async function EditWorkflow({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireOwner();
   const { id } = await params;
   if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) notFound();
   const workflow = await getWorkflow(id);
